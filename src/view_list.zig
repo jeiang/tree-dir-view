@@ -45,11 +45,11 @@ fn folder(c: *ui.Context, browser: *const Browser) void {
         .weight = .bold,
         .tabular = true,
     });
-    const count = format.count(&buffer, node.items_count);
-    if (node.cloud_bytes == 0) return ui.textf(c, quiet, "{s} items", .{count});
+    const count = format.items(&buffer, node.items_count);
+    if (node.cloud_bytes == 0) return ui.text(c, count, quiet);
     var cloud_buffer: format.Buffer = undefined;
     const cloud = format.size(&cloud_buffer, node.cloud_bytes);
-    ui.textf(c, quiet, "{s} items, and {s} only in the cloud", .{ count, cloud });
+    ui.textf(c, quiet, "{s}, and {s} only in the cloud", .{ count, cloud });
 }
 
 fn rows(view: *View, c: *ui.Context) void {

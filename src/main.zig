@@ -2,6 +2,7 @@
 const std = @import("std");
 const nanoui = @import("nanoui");
 const Browser = @import("browser.zig").Browser;
+const Deletion = @import("delete.zig").Deletion;
 const Scan = @import("scan.zig").Scan;
 const view_module = @import("view.zig");
 const View = view_module.View;
@@ -9,13 +10,15 @@ const View = view_module.View;
 /// Too large for the stack.
 var scan: Scan = .{};
 var browser: Browser = undefined;
-var view: View = .{ .scan = &scan, .browser = &browser };
+var deletion: Deletion = undefined;
+var view: View = .{ .scan = &scan, .browser = &browser, .deletion = &deletion };
 var window: std.atomic.Value(?*nanoui.Window) = .init(null);
 
 pub fn main(init: std.process.Init) !void {
     const app = try nanoui.App.create(init, .{ .name = "size-view" });
     defer app.destroy();
     try browser.init(&scan, redraw);
+    try deletion.init(&scan, init.io);
     view_module.start_scan(&scan);
     const main_window = try app.newWindow(.{
         .title = "size-view",
@@ -40,5 +43,8 @@ fn redraw() void {
 
 test {
     _ = @import("entry.zig");
+    _ = @import("guard.zig");
+    _ = @import("measure.zig");
+    _ = @import("remove.zig");
     _ = @import("tree.zig");
 }

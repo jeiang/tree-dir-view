@@ -75,6 +75,11 @@ pub fn build(view: *View, c: *ui.Context) void {
         canvas.rect(block.rect, shown, @min(4, block.rect.h / 4, block.rect.w / 4));
     }
     for (layout.all(), 0..) |*block, index| label(c, browser, block, index);
+    if (layout.count == 0) {
+        const box = ui.div(c).sizeFull().center();
+        defer box.end();
+        ui.text(c, "Nothing here takes space", .{ .size = 13, .color = c.theme.muted });
+    }
     outline_selected(c, browser);
     const block = &layout.blocks[under orelse return];
     if (!view.menu_open) hint(c, browser, block);
@@ -177,5 +182,5 @@ fn hint(c: *ui.Context, browser: *const Browser, block: *const Block) void {
     const items_count = if (block.node == none) 0 else tree.nodes[block.node].items_count;
     if (items_count == 0) return ui.text(c, bytes, quiet);
     var count_buffer: format.Buffer = undefined;
-    ui.textf(c, quiet, "{s} in {s} items", .{ bytes, format.count(&count_buffer, items_count) });
+    ui.textf(c, quiet, "{s} in {s}", .{ bytes, format.items(&count_buffer, items_count) });
 }

@@ -39,6 +39,12 @@ pub const refresh_s = 0.25;
 /// Entries shown of one folder, and the bytes of their names.
 pub const contents_max = 1 << 17;
 pub const contents_names_max = 1 << 23;
+/// Things deleted at once, and the bytes of their paths.
+pub const targets_max = 1 << 12;
+pub const target_paths_max = 1 << 24;
+/// Things handed to Finder at once: they share a command line of a megabyte.
+pub const finder_max = 200;
+
 /// A volume with less left than this is not worth another thread.
 pub const sweep_items_split_min = 4 * sweep_matches_max;
 
@@ -56,6 +62,7 @@ comptime {
     assert(clones_folder_bytes_min < detail_bytes_min);
     // Both phases divide the same memory among their threads.
     assert(sweep_workers * sweep_buffer_bytes >= recount_workers * listing_buffer_bytes);
+    assert(finder_max * path_bytes_max < 1 << 20);
     // The longest record: a full name and its attributes.
     assert(name_bytes_max + 256 < listing_buffer_bytes);
 }

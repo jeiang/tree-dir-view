@@ -12,6 +12,7 @@ const Disk = @import("disk.zig").Disk;
 const entry_module = @import("entry.zig");
 const Entry = entry_module.Entry;
 const memory = @import("memory.zig");
+const Totals = @import("measure.zig").Totals;
 const release = memory.release;
 const reserve = memory.reserve;
 const Records = entry_module.Records;
@@ -423,11 +424,28 @@ pub const Tree = struct {
         node.next_sibling = none;
     }
 
-    /// Takes a small file that is not a node out of its folder.
-    pub fn remove_small(tree: *Tree, folder: u32, bytes: u64) void {
-        const node = &tree.nodes[folder];
-        node.own_bytes -|= bytes;
-        tree.add(folder, &.{ .bytes = -@as(i64, @intCast(bytes)), .items = -1 });
+    /// Moves a node to another folder, where it is called `called`.
+    pub fn move(tree: *Tree, index: u32, folder: u32, called: []const u8) Error!void {
+        tree.remove(index);
+        try tree.set_name(index, called);
+        tree.link(index, folder);
+    }
+
+    /// Counts a small thing that is no node in its folder, or takes it out.
+    pub fn count_small(tree: *Tree, folder: u32, bytes: i64, items: i64) void {
+        tree.add(folder, &.{ .bytes = bytes, .items = items });
+    }
+
+    /// Replaces what is known of what is in a node.
+    pub fn recount_node(tree: *Tree, index: u32, totals: *const Totals) void {
+        tree.clear(index);
+        const traits = &tree.nodes[index].traits;
+        if (traits.kind == .file) traits.dataless = totals.cloud_bytes > 0;
+        tree.add(index, &.{
+            .bytes = @intCast(totals.bytes),
+            .cloud_bytes = @intCast(totals.cloud_bytes),
+            .items = @as(i64, @intCast(totals.items_count)) - 1,
+        });
     }
 
     /// Copies what is large enough to show, so that the rest can be given back.
@@ -462,11 +480,23 @@ pub const Tree = struct {
         assert(tree.nodes_count > 0);
     }
 
+    /// What has this number and name in a folder.
+    pub fn find_in(tree: *const Tree, folder: u32, id: u64, called: []const u8) ?u32 {
+        var at = tree.nodes[folder].first_child;
+        while (at != none) : (at = tree.nodes[at].next_sibling) {
+            if (tree.nodes[at].id != id) continue;
+            if (std.mem.eql(u8, tree.name(at), called)) return at;
+        }
+        return null;
+    }
+
     /// The folder or volume with this number.
     pub fn find(tree: *const Tree, volume: u8, id: u64) ?u32 {
-        for (tree.nodes[0..tree.nodes_count], 0..) |*node, index| {
+        var walk: Walk = .{ .tree = tree };
+        while (walk.next()) |index| {
+            const node = &tree.nodes[index];
             if (node.id != id or node.volume != volume) continue;
-            if (node.traits.kind != .file and node.is_place()) return @intCast(index);
+            if (node.traits.kind != .file and node.is_place()) return index;
         }
         return null;
     }

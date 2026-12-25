@@ -136,6 +136,13 @@ pub const Disk = struct {
         return mounted_on;
     }
 
+    /// How much is free now.
+    pub fn refresh(disk: *Disk) void {
+        var figures: darwin.Statfs = undefined;
+        if (darwin.statfs(volume_path(&disk.volumes[0]), &figures) != 0) return;
+        disk.free_bytes = figures.blocks_available * figures.block_size;
+    }
+
     pub fn used_bytes(disk: *const Disk) u64 {
         return disk.capacity_bytes -| disk.free_bytes;
     }

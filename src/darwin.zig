@@ -1,5 +1,6 @@
-//! The macOS calls the scanner makes that Zig's std does not declare, from
-//! <sys/attr.h>, <sys/mount.h>, <sys/stat.h>, <sys/resource.h> and <sys/snapshot.h>.
+//! The macOS calls that Zig's std does not declare, from <sys/attr.h>,
+//! <sys/mount.h>, <sys/stat.h>, <sys/resource.h>, <sys/snapshot.h> and
+//! <removefile.h>.
 const std = @import("std");
 const assert = std.debug.assert;
 
@@ -183,6 +184,32 @@ pub fn never_download() error{PolicyRefused}!void {
         return error.PolicyRefused;
     }
 }
+
+/// <removefile.h>
+pub const removefile_recursive = 1 << 0;
+pub const removefile_key = struct {
+    pub const error_callback = 3;
+    pub const error_context = 4;
+    pub const errno = 5;
+    pub const status_callback = 6;
+    pub const status_context = 7;
+};
+/// What a callback answers.
+pub const removefile_proceed = 0;
+pub const removefile_skip = 1;
+pub const removefile_stop = 2;
+
+pub extern "c" fn removefile_state_alloc() ?*anyopaque;
+pub extern "c" fn removefile_state_free(state: *anyopaque) c_int;
+pub extern "c" fn removefile_state_get(state: *anyopaque, key: u32, value: *anyopaque) c_int;
+pub extern "c" fn removefile_state_set(state: *anyopaque, key: u32, value: *const anyopaque) c_int;
+pub extern "c" fn removefileat(
+    folder_fd: c_int,
+    path: [*:0]const u8,
+    state: *anyopaque,
+    flags: u32,
+) c_int;
+pub extern "c" fn chflags(path: [*:0]const u8, flags: u32) c_int;
 
 pub fn errno() std.c.E {
     return @fromBackingInt(@intCast(std.c._errno().*));

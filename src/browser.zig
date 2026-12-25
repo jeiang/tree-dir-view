@@ -130,8 +130,12 @@ pub const Browser = struct {
                 browser.folder = folder;
                 if (browser.selected_node != none) {
                     browser.selected_node = browser.find(browser.selected.?) orelse none;
-                    if (browser.selected_node == none) browser.selected = null;
+                    // What went to the Trash is found there.
+                    const here = browser.selected_node != none and
+                        browser.tree().is_within(browser.selected_node, folder);
+                    if (!here) browser.select_nothing();
                 }
+                browser.read_folder();
             } else browser.open(tree_module.root);
         }
         if (browser.contents.take()) browser.stale = true;
@@ -146,10 +150,10 @@ pub const Browser = struct {
     }
 
     fn find(browser: *const Browser, key: Key) ?u32 {
-        const nodes = browser.tree().nodes[0..browser.tree().nodes_count];
-        for (nodes, 0..) |*node, index| {
-            if (node.id != key.id or node.volume != key.volume) continue;
-            if (std.meta.eql(browser.key_of(@intCast(index)), key)) return @intCast(index);
+        var walk: tree_module.Walk = .{ .tree = browser.tree() };
+        while (walk.next()) |index| {
+            if (browser.tree().nodes[index].id != key.id) continue;
+            if (std.meta.eql(browser.key_of(index), key)) return index;
         }
         return null;
     }
@@ -226,6 +230,8 @@ pub const Browser = struct {
                 false;
             if (same) browser.selected_row = @intCast(index);
         }
+        const lost = browser.selected_node == none and browser.selected_row == none;
+        if (lost and !browser.contents.waiting()) browser.selected = null;
     }
 
     /// Divides an area among what is in the folder, unless it already is.
@@ -270,9 +276,7 @@ pub const Browser = struct {
         assert(browser.can_open(node));
         browser.folder = node;
         browser.folder_key = browser.key_of(node);
-        browser.selected = null;
-        browser.selected_node = none;
-        browser.selected_row = none;
+        browser.select_nothing();
         browser.reveal = false;
         // Its rows can be of items that are about to go.
         browser.rows_count = 0;
@@ -303,6 +307,12 @@ pub const Browser = struct {
         browser.select_node(from);
     }
 
+    fn select_nothing(browser: *Browser) void {
+        browser.selected = null;
+        browser.selected_node = none;
+        browser.selected_row = none;
+    }
+
     pub fn select_node(browser: *Browser, node: u32) void {
         browser.selected = browser.key_of(node);
         browser.selected_node = node;
@@ -325,6 +335,18 @@ pub const Browser = struct {
         const from: i64 = browser.selected_row;
         const to = if (browser.selected_row == none) 0 else std.math.clamp(from + rows, 0, last);
         browser.select_row(@intCast(to));
+    }
+
+    /// Whether macOS keeps the selected thing for itself.
+    pub fn selected_is_macos(browser: *const Browser) bool {
+        if (browser.selected_node != none) {
+            const node = &browser.tree().nodes[browser.selected_node];
+            const role = browser.scan.disk.volumes[node.volume].role;
+            return node.traits.protected or role == .system or role == .support;
+        }
+        if (browser.selected_row == none) return false;
+        const item = browser.row_item(&browser.rows[browser.selected_row]) orelse return false;
+        return item.protected;
     }
 
     /// Where the selected thing is. Null when it is no place.

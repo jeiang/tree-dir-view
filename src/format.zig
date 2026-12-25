@@ -35,6 +35,12 @@ pub fn count(buffer: *Buffer, value: u64) []const u8 {
     return buffer[0..at];
 }
 
+/// `1 item`, `2,910,816 items`.
+pub fn items(buffer: *Buffer, value: u64) []const u8 {
+    var number: Buffer = undefined;
+    return print(buffer, "{s} item{s}", .{ count(&number, value), if (value == 1) "" else "s" });
+}
+
 /// How long ago: `today`, `3 days ago`, `5 months ago`.
 pub fn age(buffer: *Buffer, seconds: u64) []const u8 {
     const days = seconds / std.time.s_per_day;

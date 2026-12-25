@@ -7,12 +7,15 @@ const kit = nanoui.kit;
 const Browser = @import("browser.zig").Browser;
 const constants = @import("constants.zig");
 const darwin = @import("darwin.zig");
+const delete = @import("delete.zig");
+const Deletion = delete.Deletion;
 const format = @import("format.zig");
 const mac = @import("mac.zig");
 const Scan = @import("scan.zig").Scan;
 const tree_module = @import("tree.zig");
 const none = tree_module.none;
 const PathBuffer = tree_module.PathBuffer;
+const view_delete = @import("view_delete.zig");
 const view_list = @import("view_list.zig");
 const view_map = @import("view_map.zig");
 
@@ -35,14 +38,22 @@ pub const Action = union(enum) {
     show_in_finder,
     copy_path,
     scan,
+    /// Asks whether to delete the selected thing.
+    ask_delete,
+    remove_download,
+    delete: delete.Method,
+    close_dialog,
 };
 
 pub const View = struct {
     scan: *Scan,
     browser: *Browser,
+    deletion: *Deletion,
     action: ?Action = null,
     menu_open: bool = false,
     menu_at: ui.Point = .{},
+    /// The menu is for something that a cloud has a copy of.
+    menu_in_cloud: bool = false,
 
     pub fn build(view: *View, c: *ui.Context) void {
         const scan = view.scan;
@@ -55,7 +66,7 @@ pub const View = struct {
         defer page.end();
         if (scan.visible() == null) return view.nothing(c);
         view.browser.refresh(c.time);
-        view.keys(c);
+        if (!view.deletion.open) view.keys(c);
         view.header(c);
         {
             const body = ui.div(c).row().wFull().grow().gap(10).px(10);
@@ -65,6 +76,8 @@ pub const View = struct {
         }
         view.footer(c);
         view.menu(c);
+        if (view.deletion.open and !view.deletion.measured) c.frameIn(constants.refresh_s);
+        view_delete.build(view, c);
         const action = view.action orelse return;
         view.action = null;
         view.perform(action);
@@ -97,6 +110,7 @@ pub const View = struct {
             .{ .{ .key = Key.up, .cmd = true }, .up },
             .{ .{ .key = 'c', .cmd = true }, .copy_path },
             .{ .{ .key = 'r', .cmd = true }, .scan },
+            .{ .{ .key = Key.backspace, .cmd = true }, .ask_delete },
         };
         for (bindings) |binding| {
             if (c.shortcut(binding[0])) view.action = binding[1];
@@ -176,10 +190,7 @@ pub const View = struct {
             .truncate = .middle,
             .tabular = true,
         };
-        if (browser.selected == null) {
-            const words = "Click a block to select it. Double-click a folder to open it.";
-            return ui.text(c, words, quiet);
-        }
+        if (browser.selected == null) return ui.text(c, view.advice(c), quiet);
         const node = browser.selected_node;
         if (node == none and browser.selected_row == none) return;
         const icon = if (node != none)
@@ -202,6 +213,29 @@ pub const View = struct {
         ui.text(c, view.about_selected(c), quiet);
         const show = kit.button(c, "Show in Finder", .{ .size = .sm });
         if (show.clicked) view.action = .show_in_finder;
+        if (browser.selected_is_macos()) return ui.text(c, "Part of macOS", quiet);
+        const busy = view.scan.running();
+        const remove = kit.button(c, "Delete…", .{
+            .size = .sm,
+            .disabled = busy,
+            .tooltip = if (busy) "Once the scan is done" else "",
+        });
+        if (remove.clicked) view.action = .ask_delete;
+    }
+
+    /// What the footer says when nothing is selected.
+    fn advice(view: *const View, c: *ui.Context) []const u8 {
+        var buffer: format.Buffer = undefined;
+        const freed = format.size(&buffer, view.deletion.totals.freed_bytes);
+        if (view.deletion.state == .done) return switch (view.deletion.method) {
+            .trash => "Moved to the Trash. Its space is free once you empty the Trash.",
+            .delete => if (view.deletion.measured)
+                c.print("Deleted. That freed {s}.", .{freed})
+            else
+                "Deleted.",
+            .remove_download => "Removed the download. The file is still in iCloud.",
+        };
+        return "Click a block to select it. Double-click a folder to open it.";
     }
 
     /// How large the selected thing is, and when anything in it last changed.
@@ -229,15 +263,23 @@ pub const View = struct {
 
     fn menu(view: *View, c: *ui.Context) void {
         if (!view.menu_open) return;
+        const fixed = view.scan.running() or view.browser.selected_is_macos();
         const items = [_]kit.MenuItem{
             .{ .label = "Show in Finder", .icon = "magnifyingglass" },
             .{ .label = "Copy Path", .icon = "doc.on.doc", .shortcut = "⌘C" },
+            .{ .separator = true },
+            .{ .label = "Delete…", .icon = "trash", .shortcut = "⌘⌫", .disabled = fixed },
+            .{ .label = "Remove Download", .icon = "icloud", .disabled = fixed },
         };
+        const count = if (view.menu_in_cloud) items.len else items.len - 1;
         const at: ui.Rect = .{ .x = view.menu_at.x, .y = view.menu_at.y, .w = 0, .h = 0 };
-        const chosen = kit.menu(c, "menu", &view.menu_open, at, &items, .{}) orelse return;
+        const open = &view.menu_open;
+        const chosen = kit.menu(c, "menu", open, at, items[0..count], .{}) orelse return;
         view.action = switch (chosen) {
             0 => .show_in_finder,
             1 => .copy_path,
+            3 => .ask_delete,
+            4 => .remove_download,
             else => unreachable,
         };
     }
@@ -261,7 +303,9 @@ pub const View = struct {
                     .row => |row| browser.select_row(row),
                 }
                 view.menu_at = asked.at;
-                view.menu_open = browser.selected_path(&buffer) != null;
+                const path = browser.selected_path(&buffer) orelse return;
+                view.menu_open = true;
+                view.menu_in_cloud = mac.is_in_cloud(path);
             },
             .show_in_finder => {
                 const path = browser.selected_path(&buffer) orelse return;
@@ -271,8 +315,36 @@ pub const View = struct {
                 const path = browser.selected_path(&buffer) orelse return;
                 nanoui.clipboard.writeText(path);
             },
-            .scan => start_scan(view.scan),
+            .scan => if (view.deletion.state != .working) start_scan(view.scan),
+            .ask_delete => if (view.pick_selected()) view.deletion.ask(),
+            .remove_download => if (view.pick_selected()) {
+                view.deletion.state = .asking;
+                view.deletion.start(.remove_download);
+            },
+            .delete => |method| view.deletion.start(method),
+            .close_dialog => view.deletion.close(),
         }
+    }
+
+    /// Makes the selected thing the one to delete. False when it cannot be.
+    fn pick_selected(view: *View) bool {
+        const browser = view.browser;
+        if (view.scan.running() or browser.selected_is_macos()) return false;
+        if (view.deletion.state == .working) return false;
+        var buffer: PathBuffer = undefined;
+        const path = browser.selected_path(&buffer) orelse return false;
+        const nodes = browser.tree().nodes;
+        const node = browser.selected_node;
+        const folder = if (node != none) nodes[node].parent else browser.folder;
+        const row = &browser.rows[browser.selected_row];
+        view.deletion.clear();
+        view.deletion.add(.{
+            .volume = browser.selected.?.volume,
+            .id = browser.selected.?.id,
+            .folder_id = nodes[folder].id,
+            .bytes = if (node != none) nodes[node].total_bytes else browser.row_item(row).?.bytes,
+        }, path) catch return false;
+        return true;
     }
 };
 

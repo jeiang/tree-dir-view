@@ -18,6 +18,8 @@
 	<string>1</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Finder moves files that belong to others to the Trash, after asking for a password.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 </dict>

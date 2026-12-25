@@ -2,6 +2,7 @@
 const std = @import("std");
 const assert = std.debug.assert;
 const io = std.testing.io;
+const darwin = @import("darwin.zig");
 const PathBuffer = @import("tree.zig").PathBuffer;
 
 extern "c" fn clonefile(from: [*:0]const u8, to: [*:0]const u8, flags: c_int) c_int;
@@ -54,9 +55,26 @@ pub const Fixture = struct {
         try fixture.pair(std.c.symlink, target, name);
     }
 
+    pub fn change_mode(fixture: *Fixture, name: []const u8, mode: std.c.mode_t) !void {
+        var buffer: PathBuffer = undefined;
+        if (std.c.chmod(fixture.path(name, &buffer), mode) != 0) return error.FixtureFailed;
+    }
+
+    pub fn change_flags(fixture: *Fixture, name: []const u8, flags: u32) !void {
+        var buffer: PathBuffer = undefined;
+        if (darwin.chflags(fixture.path(name, &buffer), flags) != 0) return error.FixtureFailed;
+    }
+
+    pub fn rename(fixture: *Fixture, from: []const u8, to: []const u8) !void {
+        try fixture.pair(std.c.rename, from, to);
+    }
+
+    /// Whether there is anything by that name, a symlink to nowhere included.
     pub fn exists(fixture: *const Fixture, name: []const u8) bool {
         var buffer: PathBuffer = undefined;
-        return std.c.access(fixture.path(name, &buffer), 0) == 0;
+        var target: [1]u8 = undefined;
+        const place = fixture.path(name, &buffer);
+        return std.c.access(place, 0) == 0 or std.c.readlink(place, &target, target.len) >= 0;
     }
 
     fn clone_quietly(from: [*:0]const u8, to: [*:0]const u8) callconv(.c) c_int {
