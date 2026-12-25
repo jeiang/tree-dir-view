@@ -136,6 +136,13 @@ pub const Disk = struct {
         return mounted_on;
     }
 
+    pub fn volume_on(disk: *const Disk, device: u32) ?u8 {
+        for (disk.volumes[0..disk.volumes_count], 0..) |*volume, number| {
+            if (volume.device == device) return @intCast(number);
+        }
+        return null;
+    }
+
     /// How much is free now.
     pub fn refresh(disk: *Disk) void {
         var figures: darwin.Statfs = undefined;

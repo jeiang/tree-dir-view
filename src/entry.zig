@@ -82,6 +82,18 @@ pub fn describe(path: [:0]const u8, buffer: *[describe_bytes_max]u8) error{Unava
     return fetch(path, darwin.no_follow_option, buffer);
 }
 
+/// What is at `path` now, without its name. Null when it cannot be told.
+pub fn look(path: []const u8) ?Entry {
+    if (path.len == 0) return null;
+    var path_buffer: [constants.path_bytes_max]u8 = undefined;
+    const whole = std.mem.printSentinel(&path_buffer, "{s}", .{path}, 0) catch return null;
+    var buffer: [describe_bytes_max]u8 = undefined;
+    var entry = describe(whole, &buffer) catch return null;
+    // It is in the buffer.
+    entry.name = "";
+    return entry;
+}
+
 /// The object with a number on a volume.
 pub fn describe_by_id(
     device: u32,

@@ -5,16 +5,22 @@ const nanoui = @import("nanoui");
 const ui = nanoui.ui;
 const kit = nanoui.kit;
 const Browser = @import("browser.zig").Browser;
+const clean = @import("clean.zig");
+const clean_rules = @import("clean_rules.zig");
+const Cleaner = clean.Cleaner;
+const Group = clean.Group;
 const constants = @import("constants.zig");
 const darwin = @import("darwin.zig");
 const delete = @import("delete.zig");
 const Deletion = delete.Deletion;
 const format = @import("format.zig");
 const mac = @import("mac.zig");
+const guard = @import("guard.zig");
 const Scan = @import("scan.zig").Scan;
 const tree_module = @import("tree.zig");
 const none = tree_module.none;
 const PathBuffer = tree_module.PathBuffer;
+const view_clean = @import("view_clean.zig");
 const view_delete = @import("view_delete.zig");
 const view_list = @import("view_list.zig");
 const view_map = @import("view_map.zig");
@@ -43,12 +49,30 @@ pub const Action = union(enum) {
     remove_download,
     delete: delete.Method,
     close_dialog,
+    page: Page,
+    tick_item: u32,
+    /// Ticks or unticks all of a group.
+    tick_group: struct { Group, bool },
+    fold: Group,
+    /// Goes to a suggestion in the map.
+    show_item: u32,
+    copy_command: u8,
+    clean,
+    empty_trash,
 };
+
+pub const Page = enum { map, clean };
 
 pub const View = struct {
     scan: *Scan,
     browser: *Browser,
     deletion: *Deletion,
+    cleaner: *Cleaner,
+    page: Page = .map,
+    /// Groups of suggestions of which only the title shows.
+    folded: std.EnumSet(Group) = .empty,
+    /// The command last copied.
+    copied: ?u8 = null,
     action: ?Action = null,
     menu_open: bool = false,
     menu_at: ui.Point = .{},
@@ -66,8 +90,22 @@ pub const View = struct {
         defer page.end();
         if (scan.visible() == null) return view.nothing(c);
         view.browser.refresh(c.time);
+        if (view.deletion.state != .working) view.cleaner.refresh();
         if (!view.deletion.open) view.keys(c);
         view.header(c);
+        switch (view.page) {
+            .map => view.map_page(c),
+            .clean => view_clean.build(view, c),
+        }
+        if (view.deletion.open and !view.deletion.measured) c.frameIn(constants.refresh_s);
+        view_delete.build(view, c);
+        const action = view.action orelse return;
+        view.action = null;
+        view.perform(action);
+        c.changed = true;
+    }
+
+    fn map_page(view: *View, c: *ui.Context) void {
         {
             const body = ui.div(c).row().wFull().grow().gap(10).px(10);
             defer body.end();
@@ -76,12 +114,6 @@ pub const View = struct {
         }
         view.footer(c);
         view.menu(c);
-        if (view.deletion.open and !view.deletion.measured) c.frameIn(constants.refresh_s);
-        view_delete.build(view, c);
-        const action = view.action orelse return;
-        view.action = null;
-        view.perform(action);
-        c.changed = true;
     }
 
     fn nothing(view: *View, c: *ui.Context) void {
@@ -97,6 +129,8 @@ pub const View = struct {
 
     fn keys(view: *View, c: *ui.Context) void {
         const Key = ui.Shortcut;
+        if (c.shortcut(.{ .key = 'r', .cmd = true })) view.action = .scan;
+        if (view.page != .map) return;
         const Binding = struct { Key, Action };
         const bindings = [_]Binding{
             .{ .{ .key = Key.down }, .{ .step = 1 } },
@@ -109,7 +143,6 @@ pub const View = struct {
             .{ .{ .key = Key.left }, .up },
             .{ .{ .key = Key.up, .cmd = true }, .up },
             .{ .{ .key = 'c', .cmd = true }, .copy_path },
-            .{ .{ .key = 'r', .cmd = true }, .scan },
             .{ .{ .key = Key.backspace, .cmd = true }, .ask_delete },
         };
         for (bindings) |binding| {
@@ -121,15 +154,18 @@ pub const View = struct {
         const bar = ui.div(c).row().wFull().h(header_height).itemsCenter().gap(4).windowDrag()
             .pl(buttons_width).pr(12);
         defer bar.end();
-        const at_top = view.browser.folder == tree_module.root;
-        const back = kit.iconButton(c, "chevron.left", .{
-            .variant = .ghost,
-            .size = .sm,
-            .disabled = at_top,
-            .tooltip = "Enclosing folder",
-        });
-        if (back.clicked) view.action = .up;
-        view.crumbs(c);
+        view.tabs(c);
+        ui.div(c).w(6).end();
+        if (view.page == .map) {
+            const back = kit.iconButton(c, "chevron.left", .{
+                .variant = .ghost,
+                .size = .sm,
+                .disabled = view.browser.folder == tree_module.root,
+                .tooltip = "Enclosing folder",
+            });
+            if (back.clicked) view.action = .up;
+            view.crumbs(c);
+        } else ui.spacer(c);
         if (view.scan.running()) {
             const done = view.scan.progress();
             const quiet: ui.TextStyle = .{ .size = 12, .color = c.theme.muted, .tabular = true };
@@ -146,6 +182,19 @@ pub const View = struct {
             });
             if (again.clicked) view.action = .scan;
         }
+    }
+
+    fn tabs(view: *View, c: *ui.Context) void {
+        var buffer: format.Buffer = undefined;
+        const bytes = view.cleaner.ticked_bytes();
+        const cleanable = if (bytes > 0)
+            c.print("Clean Up  {s}", .{format.size(&buffer, bytes)})
+        else
+            "Clean Up";
+        var chosen: usize = @backingInt(view.page);
+        const titles = [_][]const u8{ "Map", cleanable };
+        if (!kit.tabs(c, &titles, &chosen, .{ .variant = .segmented, .size = .sm })) return;
+        view.action = .{ .page = @fromBackingInt(@intCast(chosen)) };
     }
 
     /// The folders from the disk down to this one.
@@ -190,7 +239,10 @@ pub const View = struct {
             .truncate = .middle,
             .tabular = true,
         };
-        if (browser.selected == null) return ui.text(c, view.advice(c), quiet);
+        if (browser.selected == null) {
+            const advice = "Click a block to select it. Double-click a folder to open it.";
+            return ui.text(c, view.outcome(c) orelse advice, quiet);
+        }
         const node = browser.selected_node;
         if (node == none and browser.selected_row == none) return;
         const icon = if (node != none)
@@ -223,11 +275,12 @@ pub const View = struct {
         if (remove.clicked) view.action = .ask_delete;
     }
 
-    /// What the footer says when nothing is selected.
-    fn advice(view: *const View, c: *ui.Context) []const u8 {
+    /// How the last deletion went.
+    pub fn outcome(view: *const View, c: *ui.Context) ?[]const u8 {
+        if (view.deletion.state != .done) return null;
         var buffer: format.Buffer = undefined;
         const freed = format.size(&buffer, view.deletion.totals.freed_bytes);
-        if (view.deletion.state == .done) return switch (view.deletion.method) {
+        return switch (view.deletion.method) {
             .trash => "Moved to the Trash. Its space is free once you empty the Trash.",
             .delete => if (view.deletion.measured)
                 c.print("Deleted. That freed {s}.", .{freed})
@@ -235,7 +288,6 @@ pub const View = struct {
                 "Deleted.",
             .remove_download => "Removed the download. The file is still in iCloud.",
         };
-        return "Click a block to select it. Double-click a folder to open it.";
     }
 
     /// How large the selected thing is, and when anything in it last changed.
@@ -323,7 +375,82 @@ pub const View = struct {
             },
             .delete => |method| view.deletion.start(method),
             .close_dialog => view.deletion.close(),
+            .page, .tick_item, .tick_group, .fold, .show_item, .copy_command => {
+                view.perform_clean(action);
+            },
+            .clean => view.pick_ticked(),
+            .empty_trash => view.pick_trash(),
         }
+    }
+
+    /// The part of `perform` for the Clean Up page.
+    fn perform_clean(view: *View, action: Action) void {
+        const items = view.cleaner.list.all();
+        switch (action) {
+            .page => |page| view.page = page,
+            .tick_item => |index| {
+                const ticked = !items[index].ticked;
+                for (view.cleaner.list.run(index)) |*item| {
+                    item.ticked = ticked;
+                    item.chosen = true;
+                }
+            },
+            .tick_group => |asked| for (view.cleaner.list.of_group(asked[0])) |*item| {
+                // What is in use has to be ticked by itself.
+                item.ticked = asked[1] and !item.in_use;
+                item.chosen = true;
+            },
+            .fold => |group| view.folded.toggle(group),
+            .show_item => |index| view.show_item(&items[index]),
+            .copy_command => |index| {
+                nanoui.clipboard.writeText(clean_rules.commands[index].command);
+                view.copied = index;
+            },
+            else => unreachable,
+        }
+    }
+
+    fn show_item(view: *View, item: *const clean.Suggestion) void {
+        const tree = view.browser.tree();
+        const folder = tree.find(item.volume, item.folder_id) orelse return;
+        const name = std.fs.path.basename(view.cleaner.list.path(item));
+        const node = tree.find_in(folder, item.id, name) orelse return;
+        view.page = .map;
+        view.browser.open(folder);
+        view.browser.select_node(node);
+    }
+
+    /// Asks whether to delete what is ticked.
+    fn pick_ticked(view: *View) void {
+        const cleaner = view.cleaner;
+        if (view.scan.running() or view.deletion.state == .working) return;
+        // An app may have been opened since the suggestions were made.
+        cleaner.check_running();
+        view.deletion.clear();
+        for (cleaner.list.all()) |*item| {
+            if (!item.ticked) continue;
+            view.deletion.add(.{
+                .volume = item.volume,
+                .id = item.id,
+                .folder_id = item.folder_id,
+                .bytes = item.bytes,
+            }, cleaner.list.path(item)) catch break;
+        }
+        if (view.deletion.targets_count > 0) view.deletion.ask();
+    }
+
+    /// Asks whether to delete what is in the Trash, for good.
+    fn pick_trash(view: *View) void {
+        if (view.scan.running() or view.deletion.state == .working) return;
+        const home = guard.home_path() orelse return;
+        var buffer: PathBuffer = undefined;
+        const path = std.mem.printSentinel(&buffer, "{s}/.Trash", .{home}, 0) catch return;
+        const trash = view.scan.find_path(path) orelse return;
+        view.deletion.clear();
+        view.deletion.add_contents(trash, path) catch {
+            // best effort: what did not fit is there for the next time.
+        };
+        if (view.deletion.targets_count > 0) view.deletion.ask();
     }
 
     /// Makes the selected thing the one to delete. False when it cannot be.

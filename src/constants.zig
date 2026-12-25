@@ -39,6 +39,9 @@ pub const refresh_s = 0.25;
 /// Entries shown of one folder, and the bytes of their names.
 pub const contents_max = 1 << 17;
 pub const contents_names_max = 1 << 23;
+/// Suggestions smaller than this are left out.
+pub const suggestion_bytes_min = 10_000_000;
+
 /// Things deleted at once, and the bytes of their paths.
 pub const targets_max = 1 << 12;
 pub const target_paths_max = 1 << 24;

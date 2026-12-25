@@ -7,6 +7,7 @@ const constants = @import("constants.zig");
 const darwin = @import("darwin.zig");
 const entry_module = @import("entry.zig");
 const Entry = entry_module.Entry;
+const look = entry_module.look;
 const PathBuffer = @import("tree.zig").PathBuffer;
 const volume_root_id = @import("tree.zig").volume_root_id;
 
@@ -227,16 +228,6 @@ fn is_plain(path: []const u8) bool {
         if (std.mem.eql(u8, name, ".") or std.mem.eql(u8, name, "..")) return false;
     }
     return true;
-}
-
-fn look(path: []const u8) ?Entry {
-    var path_buffer: PathBuffer = undefined;
-    const whole = std.mem.printSentinel(&path_buffer, "{s}", .{path}, 0) catch return null;
-    var buffer: [entry_module.describe_bytes_max]u8 = undefined;
-    var entry = entry_module.describe(whole, &buffer) catch return null;
-    // It is in the buffer.
-    entry.name = "";
-    return entry;
 }
 
 /// Whether a volume is mounted somewhere below `path`.

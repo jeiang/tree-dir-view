@@ -1,6 +1,6 @@
 //! The macOS calls that Zig's std does not declare, from <sys/attr.h>,
-//! <sys/mount.h>, <sys/stat.h>, <sys/resource.h>, <sys/snapshot.h> and
-//! <removefile.h>.
+//! <sys/mount.h>, <sys/stat.h>, <sys/resource.h>, <sys/snapshot.h>,
+//! <removefile.h> and <libproc.h>.
 const std = @import("std");
 const assert = std.debug.assert;
 
@@ -210,6 +210,11 @@ pub extern "c" fn removefileat(
     flags: u32,
 ) c_int;
 pub extern "c" fn chflags(path: [*:0]const u8, flags: u32) c_int;
+
+/// <libproc.h>. The number of processes, whose numbers go into the buffer.
+pub extern "c" fn proc_listallpids(buffer: [*]c_int, buffer_size: c_int) c_int;
+/// The length of the name, 0 when it is not told.
+pub extern "c" fn proc_name(pid: c_int, buffer: [*]u8, buffer_size: u32) c_int;
 
 pub fn errno() std.c.E {
     return @fromBackingInt(@intCast(std.c._errno().*));

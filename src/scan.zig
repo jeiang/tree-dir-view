@@ -66,6 +66,14 @@ pub const Scan = struct {
         return null;
     }
 
+    /// The folder or volume at a path, when it is in the tree shown.
+    pub fn find_path(scan: *Scan, path: []const u8) ?u32 {
+        const tree = scan.visible() orelse return null;
+        const entry = entry_module.look(path) orelse return null;
+        const volume = scan.disk.volume_on(entry.device) orelse return null;
+        return tree.find(volume, entry.id);
+    }
+
     pub fn running(scan: *const Scan) bool {
         return scan.phase == .sweeping or scan.phase == .sharing;
     }

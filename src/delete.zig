@@ -7,6 +7,7 @@ const darwin = @import("darwin.zig");
 const entry_module = @import("entry.zig");
 const guard_module = @import("guard.zig");
 const Guard = guard_module.Guard;
+const Listing = @import("listing.zig").Listing;
 const mac = @import("mac.zig");
 const measure_module = @import("measure.zig");
 const Measure = measure_module.Measure;
@@ -116,9 +117,42 @@ pub const Deletion = struct {
         deletion.targets_count += 1;
     }
 
+    /// Adds each thing in a folder of the tree, as it is on the disk now.
+    pub fn add_contents(
+        deletion: *Deletion,
+        folder: u32,
+        at_path: [:0]const u8,
+    ) (error{ TooMany, OutOfMemory } || Listing.Error)!void {
+        const tree = deletion.scan.visible().?;
+        const holder = &tree.nodes[folder];
+        const gpa = std.heap.c_allocator;
+        const buffer = try gpa.alignedAlloc(u8, .@"8", constants.listing_buffer_bytes);
+        defer gpa.free(buffer);
+        var listing = try Listing.open(at_path, buffer);
+        defer listing.close();
+        while (try listing.next()) |found| {
+            var records = found;
+            while (records.next() catch return error.Unreadable) |entry| {
+                // Finder's own note of where things were.
+                if (entry.id == 0 or std.mem.eql(u8, entry.name, ".DS_Store")) continue;
+                const node = tree.find_in(folder, entry.id, entry.name);
+                var path_buffer: PathBuffer = undefined;
+                const parts = .{ at_path, entry.name };
+                const whole = std.mem.print(&path_buffer, "{s}/{s}", parts) catch continue;
+                try deletion.add(.{
+                    .volume = holder.volume,
+                    .id = entry.id,
+                    .folder_id = holder.id,
+                    .bytes = if (node) |at| tree.nodes[at].total_bytes else entry.share_bytes(),
+                }, whole);
+            }
+        }
+    }
+
     /// Asks the user, and finds out meanwhile what it would free.
     pub fn ask(deletion: *Deletion) void {
         assert(deletion.targets_count > 0);
+        std.mem.sortUnstable(Target, deletion.targets[0..deletion.targets_count], {}, larger);
         deletion.open = true;
         deletion.state = .asking;
         deletion.totals = .{};
@@ -126,6 +160,10 @@ pub const Deletion = struct {
         deletion.in_cloud = false;
         const thread = std.Thread.spawn(.{}, look, .{ deletion, deletion.number }) catch return;
         thread.detach();
+    }
+
+    fn larger(_: void, a: Target, b: Target) bool {
+        return a.bytes > b.bytes;
     }
 
     pub fn start(deletion: *Deletion, method: Method) void {
@@ -320,11 +358,7 @@ pub const Deletion = struct {
 
     /// Finder would follow a symlink and delete what it leads to.
     fn is_symlink(deletion: *const Deletion, target: *const Target) bool {
-        var path_buffer: PathBuffer = undefined;
-        var buffer: [entry_module.describe_bytes_max]u8 = undefined;
-        const text = deletion.path(target);
-        const whole = std.mem.printSentinel(&path_buffer, "{s}", .{text}, 0) catch return true;
-        const entry = entry_module.describe(whole, &buffer) catch return true;
+        const entry = entry_module.look(deletion.path(target)) orelse return true;
         return entry.kind == .symlink;
     }
 
@@ -332,8 +366,7 @@ pub const Deletion = struct {
     fn settle_finders(deletion: *Deletion, index: u32, problem: Problem) void {
         var path_buffer: PathBuffer = undefined;
         const item = deletion.take(deletion.number, index, &path_buffer).?;
-        var buffer: [entry_module.describe_bytes_max]u8 = undefined;
-        const left = entry_module.describe(item.path, &buffer) catch {
+        const left = entry_module.look(item.path) orelse {
             var landed: PathBuffer = undefined;
             const home = guard_module.home_path() orelse "";
             const name = item.path[std.mem.findScalarLast(u8, item.path, '/').? + 1 ..];
@@ -379,12 +412,10 @@ pub const Deletion = struct {
     fn trash_node(tree: *Tree, disk: *const @import("disk.zig").Disk, place: []const u8) ?u32 {
         const folder = std.fs.path.dirname(place) orelse return null;
         const above = std.fs.path.dirname(folder) orelse return null;
-        const trash = describe_folder(folder) orelse return null;
-        const volume: u8 = for (disk.volumes[0..disk.volumes_count], 0..) |*volume, number| {
-            if (volume.device == trash.device) break @intCast(number);
-        } else return null;
+        const trash = entry_module.look(folder) orelse return null;
+        const volume = disk.volume_on(trash.device) orelse return null;
         if (tree.find(volume, trash.id)) |found| return found;
-        const holder = describe_folder(above) orelse return null;
+        const holder = entry_module.look(above) orelse return null;
         const parent = tree.find(volume, holder.id) orelse return null;
         const name = std.fs.path.basename(folder);
         const made = tree.add_child(parent, .folder, name) catch return null;
@@ -428,13 +459,3 @@ pub const Deletion = struct {
         deletion.open = failed;
     }
 };
-
-fn describe_folder(place: []const u8) ?entry_module.Entry {
-    var path_buffer: PathBuffer = undefined;
-    const whole = std.mem.printSentinel(&path_buffer, "{s}", .{place}, 0) catch return null;
-    var buffer: [entry_module.describe_bytes_max]u8 = undefined;
-    var entry = entry_module.describe(whole, &buffer) catch return null;
-    // It is in the buffer.
-    entry.name = "";
-    return entry;
-}

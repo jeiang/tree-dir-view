@@ -169,7 +169,8 @@ pub fn node_icon(browser: *const Browser, index: u32) []const u8 {
     };
 }
 
-fn disk(view: *const View, c: *ui.Context) void {
+/// How full the disk is.
+pub fn disk(view: *const View, c: *ui.Context) void {
     const about = &view.scan.disk;
     const box = ui.div(c).column().wFull().gap(6).px(16).py(12);
     defer box.end();
