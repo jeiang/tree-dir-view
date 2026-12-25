@@ -32,6 +32,13 @@ pub const worker_stack_bytes = 1 << 20;
 pub const sweep_matches_max = 2048;
 pub const sweep_buffer_bytes = 1 << 20;
 pub const listing_buffer_bytes = 1 << 18;
+
+/// Seconds between looks at a scan at work.
+pub const refresh_s = 0.25;
+
+/// Entries shown of one folder, and the bytes of their names.
+pub const contents_max = 1 << 17;
+pub const contents_names_max = 1 << 23;
 /// A volume with less left than this is not worth another thread.
 pub const sweep_items_split_min = 4 * sweep_matches_max;
 

@@ -27,8 +27,8 @@ reason on every empty catch.
   `// best effort: <why>` on its line or the line above.
 - **Naming.** As written: `snake_case` functions. nanoui's and std's camelCase names are called
   as they are.
-- **External events (adapted).** Worker threads change the tree under its lock and ask for a
-  redraw; the view reads a copy made for the frame.
+- **External events (adapted).** Worker threads change the tree under its lock. The view
+  holds that lock while it builds a frame, and does what was clicked once the frame is built.
 - **Recursion, 70-line functions, 100 columns.** As written.
 
 ## The Essence Of Style

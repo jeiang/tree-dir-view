@@ -11,6 +11,9 @@ const darwin = @import("darwin.zig");
 const Disk = @import("disk.zig").Disk;
 const entry_module = @import("entry.zig");
 const Entry = entry_module.Entry;
+const memory = @import("memory.zig");
+const release = memory.release;
+const reserve = memory.reserve;
 const Records = entry_module.Records;
 
 pub const none = std.math.maxInt(u32);
@@ -243,7 +246,7 @@ pub const Tree = struct {
         if (node.traits.known) return;
         node.traits.known = true;
         node.traits.dataless = entry.dataless();
-        node.traits.protected = is_protected(entry.flags);
+        node.traits.protected = darwin.is_protected(entry.flags);
         node.traits.pinned = entry.flags & darwin.file_flag.no_unlink != 0;
         node.entries_missing += @intCast(@min(entry.entries_count, std.math.maxInt(i31)));
         node.newest_s = @max(node.newest_s, entry.modified_s);
@@ -269,7 +272,7 @@ pub const Tree = struct {
             node.volume = tree.nodes[run.folder].volume;
             node.total_bytes = share;
             node.newest_s = entry.modified_s;
-            node.traits.protected = is_protected(entry.flags);
+            node.traits.protected = darwin.is_protected(entry.flags);
             tree.nodes[run.folder].own_bytes += share;
             tree.link(index, run.folder);
             return;
@@ -438,7 +441,7 @@ pub const Tree = struct {
             const large = node.total_bytes >= constants.detail_bytes_min or
                 node.cloud_bytes >= constants.detail_bytes_min;
             const thing = node.traits.kind == .folder or node.traits.kind == .file;
-            if (thing and !large) {
+            if (thing and !large and !node.unreadable()) {
                 walk.skip_below();
                 continue;
             }
@@ -544,32 +547,9 @@ pub const Walk = struct {
     }
 };
 
-fn is_protected(flags: u32) bool {
-    return flags & (darwin.file_flag.restricted | darwin.file_flag.no_unlink) != 0;
-}
-
 fn apply_delta(comptime T: type, value: T, delta: i64) T {
     const change: T = @intCast(@min(@abs(delta), std.math.maxInt(T)));
     return if (delta < 0) value -| change else value +| change;
-}
-
-/// Address space for `count` items. It becomes memory as it is written to.
-fn reserve(comptime T: type, count: usize) error{OutOfMemory}![]T {
-    const bytes = std.posix.mmap(
-        null,
-        count * @sizeOf(T),
-        .{ .READ = true, .WRITE = true },
-        .{ .TYPE = .PRIVATE, .ANONYMOUS = true, .NORESERVE = true },
-        -1,
-        0,
-    ) catch return error.OutOfMemory;
-    const items: [*]T = @ptrCast(@alignCast(bytes.ptr));
-    return items[0..count];
-}
-
-fn release(comptime T: type, items: []T) void {
-    const bytes: []align(std.heap.page_size_min) u8 = @alignCast(std.mem.sliceAsBytes(items));
-    std.posix.munmap(bytes);
 }
 
 comptime {

@@ -19,6 +19,9 @@ const Memory = []align(memory_alignment) u8;
 const memory_alignment = 8;
 const memory_bytes = constants.sweep_workers * constants.sweep_buffer_bytes;
 
+/// How much of the time a scan sweeps. It asks for clones in the rest.
+const sweeping_part = 0.7;
+
 pub const Phase = enum {
     /// Reading the volumes.
     sweeping,
@@ -39,9 +42,16 @@ pub const Scan = struct {
     phase: Phase = .done,
     /// Volumes that could not be read to the end.
     failures: [constants.volumes_max]bool = @splat(false),
+    /// The part of what is used that macOS frees by itself when it is needed.
+    purgeable_bytes: u64 = 0,
     /// Counts the trees shown: indexes into the one before are void.
     generation: u32 = 0,
-    finished_s: i64 = 0,
+    /// When the reading of what is shown began.
+    started_s: i64 = 0,
+    growing_started_s: i64 = 0,
+    /// Folders asked for their clones, of how many.
+    recounted: std.atomic.Value(u32) = .init(0),
+    recounts_count: u32 = 0,
     /// Guards everything above.
     lock: Lock = .{},
     canceled: std.atomic.Value(bool) = .init(false),
@@ -58,6 +68,31 @@ pub const Scan = struct {
 
     pub fn running(scan: *const Scan) bool {
         return scan.phase == .sweeping or scan.phase == .sharing;
+    }
+
+    /// The part of the reading that is done.
+    pub fn progress(scan: *const Scan) f32 {
+        var items_count: u64 = 1;
+        for (scan.disk.volumes[0..scan.disk.volumes_count]) |*volume| {
+            items_count += volume.items_count;
+        }
+        return switch (scan.phase) {
+            .done, .failed => 1,
+            .sweeping => at: {
+                if (!scan.growing_ready) break :at 0;
+                const seen_count = scan.growing.nodes[tree_module.root].items_count;
+                break :at sweeping_part * @min(part(seen_count, items_count), 1);
+            },
+            .sharing => at: {
+                const asked_count = scan.recounted.load(.monotonic);
+                const rest = part(asked_count, @max(scan.recounts_count, 1));
+                break :at sweeping_part + (1 - sweeping_part) * @min(rest, 1);
+            },
+        };
+    }
+
+    fn part(of: u64, whole: u64) f32 {
+        return @floatCast(@as(f64, @floatFromInt(of)) / @as(f64, @floatFromInt(whole)));
     }
 
     /// Reads the disk. Call from a thread of its own.
@@ -99,6 +134,10 @@ pub const Scan = struct {
         scan.disk = disk.*;
         scan.growing = tree;
         scan.growing_ready = true;
+        scan.growing_started_s = darwin.time(null);
+        if (!scan.found) scan.started_s = scan.growing_started_s;
+        scan.recounted.store(0, .monotonic);
+        scan.recounts_count = 0;
         scan.failures = @splat(false);
         scan.phase = .sweeping;
         if (!scan.found) scan.generation += 1;
@@ -162,6 +201,7 @@ pub const Scan = struct {
                 return t.nodes[a].own_bytes > t.nodes[b].own_bytes;
             }
         }.fuller);
+        scan.recounts_count = @intCast(folders.items.len);
         var recount: Recount = .{ .scan = scan, .folders = folders.items };
         try on_workers(constants.recount_workers, Recount.work, .{&recount}, memory);
     }
@@ -182,6 +222,7 @@ pub const Scan = struct {
         scan.growing_ready = false;
         scan.tree = details;
         scan.found = true;
+        scan.started_s = scan.growing_started_s;
         scan.generation += 1;
         scan.phase = .done;
     }
@@ -214,6 +255,7 @@ const Recount = struct {
         for (0..recount.folders.len) |_| {
             const at = recount.next.fetchAdd(1, .monotonic);
             if (at >= recount.folders.len) return;
+            recount.scan.recounted.store(at, .monotonic);
             if (recount.scan.canceled.load(.monotonic)) return;
             const folder = recount.folders[at];
             const node = &recount.scan.growing.nodes[folder];

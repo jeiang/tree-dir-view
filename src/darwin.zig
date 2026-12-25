@@ -68,8 +68,15 @@ pub const file_flag = struct {
     pub const system_immutable = 0x0002_0000;
     pub const restricted = 0x0008_0000;
     pub const no_unlink = 0x0010_0000;
+    /// Another volume's folder, shown here.
+    pub const firmlink = 0x0080_0000;
     pub const dataless = 0x4000_0000;
 };
+
+/// Whether macOS keeps everyone from deleting what has these flags.
+pub fn is_protected(flags: u32) bool {
+    return flags & (file_flag.restricted | file_flag.no_unlink) != 0;
+}
 
 /// `common.kind`'s values that matter here.
 pub const object_kind = struct {
@@ -162,6 +169,8 @@ pub const mounts_no_wait = 2;
 
 pub extern "c" fn statfs(path: [*:0]const u8, buffer: *Statfs) c_int;
 pub extern "c" fn getfsstat(buffer: ?[*]Statfs, buffer_size: c_int, flags: c_int) c_int;
+/// Seconds since 1970.
+pub extern "c" fn time(copy: ?*c_long) c_long;
 extern "c" fn setiopolicy_np(kind: c_int, scope: c_int, policy: c_int) c_int;
 
 /// From here on, this thread's file calls fail with EDEADLK where they would
