@@ -18,3 +18,8 @@ pub fn main(init: std.process.Init) !void {
     });
     try app.run();
 }
+
+test {
+    _ = @import("entry.zig");
+    _ = @import("tree.zig");
+}
