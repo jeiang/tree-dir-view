@@ -20,8 +20,12 @@ itself for the same reason.
 | Format and TigerStyle check | `zig build lint` |
 | Run | `zig build run` |
 | macOS bundle | `zig build app -Doptimize=ReleaseSafe -Dsign=IDENTITY` (gives `zig-out/tree-dir-view.app`) |
+| Nix package | `nix build -L` |
 | Picture of the window, without showing it | `zig-out/bin/tree-dir-view --nanoui-snapshot=out.png --nanoui-script="live:45"` |
 | The same in dark mode | add `--nanoui-dark` |
+
+When `build.zig.zon` changes its dependencies, set `outputHash` in `flake.nix` to the one that
+the failed `nix build` prints. A new file must be `git add`ed before Nix sees it.
 
 A script's steps are separated by `;`. `live:SECONDS` runs the real event loop, which a scan
 needs; `click:TEXT` clicks a whole text, `at:X,Y` a point, `rat:X,Y` right-clicks one, and

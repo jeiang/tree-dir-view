@@ -1,3 +1,5 @@
+<p align="center"><img src="macos/icon.png" alt="tree-dir-view's icon" width="128" height="128"></p>
+
 # tree-dir-view
 
 A Mac app that shows what fills the startup disk, suggests what could go, and deletes what you
@@ -51,8 +53,10 @@ cp -R zig-out/tree-dir-view.app /Applications
 
 `security find-identity -v -p codesigning` lists your signing identities. macOS ties Full Disk
 Access to the signature: a signed app keeps it when you build again, and without `-Dsign` you
-have to give it to every build. tree-dir-view asks for the access when it opens. It works without
-it, but macOS then hides parts of the disk.
+have to give it to every build. tree-dir-view asks for the access when it opens. It works
+without it, but macOS then hides parts of the disk.
+
+`nix build` gives `result/Applications/tree-dir-view.app`, which is not signed with an identity.
 
 It needs Apple Silicon, and Nix for the toolchain or Zig 0.17.1. A build runs on the version of
 macOS it was made on and on later ones. It was tested on macOS 27.2.1.
