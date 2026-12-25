@@ -54,15 +54,16 @@ fn folder(c: *ui.Context, browser: *const Browser) void {
 
 fn rows(view: *View, c: *ui.Context) void {
     const browser = view.browser;
-    if (browser.contents.failure) |failure| {
-        const box = ui.div(c).column().wFull().px(16).py(10);
-        defer box.end();
-        ui.text(c, switch (failure) {
+    const contents = &browser.contents;
+    if (contents.failure) |failure| {
+        note(c, switch (failure) {
             error.Denied => "macOS does not let size-view read this folder.",
             error.Gone => "This folder is no longer there.",
             error.OnlyInCloud => "This folder is only in the cloud.",
             error.Unreadable => "This folder could not be read.",
-        }, .{ .size = 12, .color = c.theme.muted, .wrap = true });
+        });
+    } else if (contents.list.left_out > 0) {
+        note(c, c.print("{d} more are too many to list.", .{contents.list.left_out}));
     }
     ui.key(c, "rows");
     const id = c.peekId(null);
@@ -74,6 +75,12 @@ fn rows(view: *View, c: *ui.Context) void {
     });
     defer list.end();
     while (list.next()) |index| row_view(view, c, &browser.rows[index], @intCast(index));
+}
+
+fn note(c: *ui.Context, words: []const u8) void {
+    const box = ui.div(c).column().wFull().px(16).py(10);
+    defer box.end();
+    ui.text(c, words, .{ .size = 12, .color = c.theme.muted, .wrap = true });
 }
 
 /// Where to scroll for the selected row to show, when it was just selected.
@@ -204,7 +211,6 @@ pub fn disk(view: *const View, c: *ui.Context) void {
         ui.textf(c, quiet, "macOS can free {s} more by itself", .{purgeable});
     }
     if (about.snapshots_count > 0) {
-        const words = "{d} local snapshots hold on to deleted files until macOS removes them";
-        ui.textf(c, quiet, words, .{about.snapshots_count});
+        ui.text(c, "Snapshots hold on to deleted files until macOS removes them", quiet);
     }
 }

@@ -97,6 +97,7 @@ fn targets(c: *ui.Context, deletion: *const Deletion) void {
 fn explain(problem: Problem) []const u8 {
     return switch (problem) {
         error.Changed => "It is no longer what the scan found there",
+        error.OutOfReach => "Only an administrator can get to it",
         error.Mounted => "A disk is mounted there",
         error.Kept => "macOS or your account needs it",
         error.Nix => "Nix manages it. nix-collect-garbage cleans it up",

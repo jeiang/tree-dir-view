@@ -14,6 +14,8 @@ const volume_root_id = @import("tree.zig").volume_root_id;
 pub const Refusal = error{
     /// It is gone, something else has its name, or a symlink leads there now.
     Changed,
+    /// An administrator scan found it where the user cannot look.
+    OutOfReach,
     /// A volume, or a folder with one mounted in it.
     Mounted,
     Kept,
@@ -196,7 +198,10 @@ pub const Guard = struct {
     /// Whether what the scan found at `path` is still there and may go.
     pub fn check(guard: *const Guard, path: []const u8, device: u32, id: u64) Refusal!Entry.Kind {
         if (!is_plain(path)) return error.Changed;
-        const entry = look(path) orelse return error.Changed;
+        const entry = look(path) orelse return switch (darwin.errno()) {
+            .ACCES, .PERM => error.OutOfReach,
+            else => error.Changed,
+        };
         if (entry.device != device or entry.id != id) return error.Changed;
         if (entry.mount_point or entry.id == volume_root_id) return error.Mounted;
         var at = entry;
@@ -285,6 +290,11 @@ test "only what the scan found may go" {
         try testing.expect(look(odd).?.id == found.id);
         try testing.expectError(error.Changed, guard.check(odd, found.device, found.id));
     }
+
+    // Where only an administrator can look.
+    try fixture.change_mode("a/b", 0);
+    try testing.expectError(error.OutOfReach, guard.check(path, found.device, found.id));
+    try fixture.change_mode("a/b", 0o755);
 
     // Another file by the same name.
     try fixture.rename("a/b/file", "a/b/old");

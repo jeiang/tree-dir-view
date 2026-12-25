@@ -4,7 +4,6 @@ const std = @import("std");
 const assert = std.debug.assert;
 const constants = @import("constants.zig");
 const darwin = @import("darwin.zig");
-const entry_module = @import("entry.zig");
 const guard = @import("guard.zig");
 const mac = @import("mac.zig");
 const memory = @import("memory.zig");

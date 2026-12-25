@@ -75,13 +75,6 @@ pub const Layout = struct {
         return null;
     }
 
-    pub fn of_node(layout: *const Layout, node: u32) ?u32 {
-        for (layout.all(), 0..) |*block, i| {
-            if (block.node == node) return @intCast(i);
-        }
-        return null;
-    }
-
     /// Divides `rect` among what is in `folder`.
     fn fill(layout: *Layout, tree: *const Tree, folder: u32, rect: ui.Rect, parent: u32) void {
         const total_bytes = tree.nodes[folder].total_bytes;
