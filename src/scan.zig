@@ -120,6 +120,7 @@ pub const Scan = struct {
             defer scan.lock.unlock();
             if (scan.growing_ready) scan.growing.deinit();
             scan.growing_ready = false;
+            scan.failures = @splat(false);
             scan.phase = .failed;
         };
     }
