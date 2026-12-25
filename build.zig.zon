@@ -1,0 +1,13 @@
+.{
+    .name = .size_view,
+    .version = "0.1.0",
+    .fingerprint = 0x95586d2a62b7f6b7,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .nanoui = .{
+            .url = "git+https://github.com/justrach/nanoui?ref=v0.16.2#c34e7dd8aac741fd4bcf2c6527f3ecd4069a76b1",
+            .hash = "nanoui-0.16.2-we0KMRa5jQCvqX-FIFiOKhZk_UoWtr0o5jXpsEYHsKCM",
+        },
+    },
+    .paths = .{ "build.zig", "build.zig.zon", "src", "macos", "tools", "LICENSE" },
+}
