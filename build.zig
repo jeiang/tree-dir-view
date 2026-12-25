@@ -88,6 +88,9 @@ fn add_app_step(b: *std.Build, exe: *std.Build.Step.Compile, nanoui: *std.Build.
 fn sign_bundle(b: *std.Build, identity: []const u8) *std.Build.Step {
     const sign = b.addSystemCommand(&.{ "/usr/bin/codesign", "--force" });
     sign.addArgs(&.{ "--sign", identity });
+    // Or any program could load its code into this one and use its access.
+    sign.addArgs(&.{ "--options", "runtime", "--entitlements" });
+    sign.addFileArg(b.path("macos/size-view.entitlements"));
     sign.addDirectoryArg(b.graph.path(.install_prefix, "size-view.app"));
     // It changes the installed bundle, which the cache cannot see.
     sign.has_side_effects = true;
