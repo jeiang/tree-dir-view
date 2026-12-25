@@ -388,14 +388,22 @@ pub const Tree = struct {
 
     /// Whether the clones among a folder's files could change what it takes.
     pub fn worth_recounting(tree: *const Tree, index: u32) bool {
-        const node = &tree.nodes[index];
-        return node.traits.known and node.own_bytes >= constants.clones_folder_bytes_min;
+        if (tree.nodes[index].own_bytes < constants.clones_folder_bytes_min) return false;
+        return tree.is_within(index, root);
     }
 
-    /// Takes out what is in a folder and leaves the folder.
+    /// Takes out what is in a folder and leaves the folder. Indexes of what was in
+    /// it are void.
     pub fn clear(tree: *Tree, folder: u32) void {
         const node = &tree.nodes[folder];
         const held = tree.weight(folder);
+        var at = node.first_child;
+        while (at != none) {
+            const child = &tree.nodes[at];
+            at = child.next_sibling;
+            child.parent = none;
+            child.next_sibling = none;
+        }
         node.first_child = none;
         node.own_bytes = 0;
         tree.add(folder, &.{
@@ -431,9 +439,20 @@ pub const Tree = struct {
         tree.link(index, folder);
     }
 
-    /// Counts a small thing that is no node in its folder, or takes it out.
-    pub fn count_small(tree: *Tree, folder: u32, bytes: i64, items: i64) void {
-        tree.add(folder, &.{ .bytes = bytes, .items = items });
+    /// Counts a thing that is no node in its folder.
+    pub fn add_small(tree: *Tree, folder: u32, bytes: u64) void {
+        tree.add(folder, &.{ .bytes = @intCast(bytes), .items = 1 });
+    }
+
+    /// Takes out a thing that is no node in its folder. It can be newer than the
+    /// scan and larger than all that was counted there.
+    pub fn remove_small(tree: *Tree, folder: u32, bytes: u64) void {
+        var small_bytes = tree.nodes[folder].total_bytes;
+        var at = tree.nodes[folder].first_child;
+        while (at != none) : (at = tree.nodes[at].next_sibling) {
+            small_bytes -|= tree.nodes[at].total_bytes;
+        }
+        tree.add(folder, &.{ .bytes = -@as(i64, @intCast(@min(bytes, small_bytes))), .items = -1 });
     }
 
     /// Replaces what is known of what is in a node.
@@ -650,9 +669,19 @@ test "contents seen before their folder count for every folder above" {
     const inner = details.nodes[outer].first_child;
     const inner_path = details.path(&disk, inner, &buffer).?;
     try testing.expectEqualStrings("/System/Volumes/Data/outer/inner", inner_path);
+    // A file that the scan never saw is deleted.
+    details.remove_small(inner, 1 << 40);
+    try testing.expectEqual(@as(u64, 3 << 20), details.nodes[root].total_bytes);
     details.remove(inner);
     try testing.expectEqual(@as(u64, 0), details.nodes[root].total_bytes);
     try testing.expectEqual(@as(u32, 1), details.nodes[root].items_count);
+
+    // What is taken out is not asked for its clones, which would count it again.
+    const taken = tree.find(0, 30).?;
+    try testing.expect(tree.worth_recounting(taken));
+    tree.clear(tree.find(0, 20).?);
+    try testing.expect(!tree.worth_recounting(taken));
+    try testing.expectEqual(@as(u64, 0), tree.nodes[root].total_bytes);
 }
 
 test "links and clones of one file take its space once" {

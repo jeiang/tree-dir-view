@@ -32,6 +32,7 @@ pub const Phase = enum {
 };
 
 pub const Scan = struct {
+    /// What the tree shown is of.
     disk: Disk = .{},
     /// What was found, large enough to show. Only once `found`.
     tree: Tree = undefined,
@@ -39,12 +40,13 @@ pub const Scan = struct {
     /// The scan at work.
     growing: Tree = undefined,
     growing_ready: bool = false,
+    growing_disk: Disk = .{},
     phase: Phase = .done,
     /// Volumes that could not be read to the end.
     failures: [constants.volumes_max]bool = @splat(false),
     /// The part of what is used that macOS frees by itself when it is needed.
     purgeable_bytes: u64 = 0,
-    /// Counts the trees shown: indexes into the one before are void.
+    /// Changes when indexes into the tree shown are void.
     generation: u32 = 0,
     /// When the reading of what is shown began.
     started_s: i64 = 0,
@@ -81,7 +83,8 @@ pub const Scan = struct {
     /// The part of the reading that is done.
     pub fn progress(scan: *const Scan) f32 {
         var items_count: u64 = 1;
-        for (scan.disk.volumes[0..scan.disk.volumes_count]) |*volume| {
+        const disk = &scan.growing_disk;
+        for (disk.volumes[0..disk.volumes_count]) |*volume| {
             items_count += volume.items_count;
         }
         return switch (scan.phase) {
@@ -139,16 +142,18 @@ pub const Scan = struct {
         scan.lock.lock();
         defer scan.lock.unlock();
         assert(!scan.growing_ready);
-        scan.disk = disk.*;
         scan.growing = tree;
         scan.growing_ready = true;
+        scan.growing_disk = disk.*;
         scan.growing_started_s = darwin.time(null);
-        if (!scan.found) scan.started_s = scan.growing_started_s;
         scan.recounted.store(0, .monotonic);
         scan.recounts_count = 0;
         scan.failures = @splat(false);
         scan.phase = .sweeping;
-        if (!scan.found) scan.generation += 1;
+        if (scan.found) return;
+        scan.disk = disk.*;
+        scan.started_s = scan.growing_started_s;
+        scan.generation += 1;
     }
 
     fn set_phase(scan: *Scan, phase: Phase) void {
@@ -159,7 +164,7 @@ pub const Scan = struct {
 
     fn sweep_volumes(scan: *Scan, memory: Memory) Error!void {
         var sweep: Sweep = .{
-            .disk = &scan.disk,
+            .disk = &scan.growing_disk,
             .tree = &scan.growing,
             .tree_lock = &scan.lock,
             .canceled = &scan.canceled,
@@ -184,7 +189,7 @@ pub const Scan = struct {
         const tree = &scan.growing;
         for (tree.nodes[0..tree.nodes_count], 0..) |*node, index| {
             if (!node.traits.pinned) continue;
-            const device = scan.disk.volumes[node.volume].device;
+            const device = scan.growing_disk.volumes[node.volume].device;
             var buffer: [entry_module.describe_bytes_max]u8 = undefined;
             const entry = entry_module.describe_by_id(device, node.id, &buffer) catch continue;
             // An ordinary folder has its own ID here, a graft its ID in the image.
@@ -192,6 +197,7 @@ pub const Scan = struct {
             scan.lock.lock();
             defer scan.lock.unlock();
             tree.clear(@intCast(index));
+            if (!scan.found) scan.generation += 1;
         }
     }
 
@@ -220,14 +226,15 @@ pub const Scan = struct {
         try details.init();
         errdefer details.deinit();
         // Only this thread changes the growing tree now.
-        try add_hidden(&scan.growing, &scan.disk);
+        try add_hidden(&scan.growing, &scan.growing_disk);
         try details.copy_details(&scan.growing);
 
         scan.lock.lock();
         defer scan.lock.unlock();
-        if (scan.found) scan.tree.deinit();
         scan.growing.deinit();
         scan.growing_ready = false;
+        if (scan.found) scan.tree.deinit();
+        scan.disk = scan.growing_disk;
         scan.tree = details;
         scan.found = true;
         scan.started_s = scan.growing_started_s;
@@ -281,7 +288,7 @@ const Recount = struct {
     fn ask(recount: *Recount, folder: u32, buffer: Memory) void {
         const scan = recount.scan;
         const node = &scan.growing.nodes[folder];
-        const device = scan.disk.volumes[node.volume].device;
+        const device = scan.growing_disk.volumes[node.volume].device;
         var path_buffer: [entry_module.id_path_bytes_max]u8 = undefined;
         const path = entry_module.id_path(device, node.id, &path_buffer);
         var listing = Listing.open(path, buffer) catch return;

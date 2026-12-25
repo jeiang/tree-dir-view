@@ -43,7 +43,7 @@ pub const Disk = struct {
     /// Snapshots of the data volume hold on to what is deleted.
     snapshots_count: u32 = 0,
 
-    pub const LoadError = error{ NoMounts, NoDataVolume, TooManyVolumes, VolumeUnreadable };
+    pub const LoadError = error{ NoMounts, NoDataVolume, TooManyVolumes };
 
     pub fn load(disk: *Disk) LoadError!void {
         disk.* = .{};
@@ -53,15 +53,19 @@ pub const Disk = struct {
         const count = darwin.getfsstat(&mounts, @sizeOf(@TypeOf(mounts)), darwin.mounts_no_wait);
         if (count <= 0) return error.NoMounts;
         const mounted = mounts[0..@min(mounts.len, @as(usize, @intCast(count)))];
-        const container = for (mounted) |*mount| {
-            if (std.mem.eql(u8, text_of(&mount.mounted_on), "/")) break container_of(mount);
+        const system = for (mounted) |*mount| {
+            if (std.mem.eql(u8, text_of(&mount.mounted_on), "/")) break mount;
         } else return error.NoMounts;
 
         for (mounted) |*mount| {
             if (!std.mem.eql(u8, text_of(&mount.type_name), "apfs")) continue;
-            if (!std.mem.eql(u8, container_of(mount), container)) continue;
+            if (!on_same(.container, mount, system)) continue;
+            // macOS runs from a snapshot of its volume, and mounts the volume itself
+            // as well while it prepares an update.
+            if (mount != system and on_same(.volume, mount, system)) continue;
             if (disk.volumes_count == disk.volumes.len) return error.TooManyVolumes;
-            try disk.add_volume(text_of(&mount.mounted_on));
+            // One that went away meanwhile counts as not readable.
+            disk.add_volume(text_of(&mount.mounted_on)) catch continue;
         }
         for (disk.volumes[0..disk.volumes_count]) |*volume| {
             if (volume.role != .data) continue;
@@ -72,7 +76,7 @@ pub const Disk = struct {
         return error.NoDataVolume;
     }
 
-    fn add_volume(disk: *Disk, mounted_on: []const u8) LoadError!void {
+    fn add_volume(disk: *Disk, mounted_on: []const u8) error{VolumeUnreadable}!void {
         var path_buffer: [256]u8 = undefined;
         const path = std.mem.printSentinel(&path_buffer, "{s}", .{mounted_on}, 0) catch {
             return error.VolumeUnreadable;
@@ -155,14 +159,21 @@ pub const Disk = struct {
     }
 };
 
-/// The device a volume is on, without the volume's own number: `disk3` of
-/// `/dev/disk3s1s1`. Volumes that share a disk's space share it.
-fn container_of(mount: *const darwin.Statfs) []const u8 {
+const Part = enum { container, volume };
+
+fn on_same(part: Part, a: *const darwin.Statfs, b: *const darwin.Statfs) bool {
+    return std.mem.eql(u8, device_of(a, part), device_of(b, part));
+}
+
+/// Of `/dev/disk3s1s1`, a snapshot, `disk3s1` is the volume and `disk3` the
+/// container, whose space its volumes share.
+fn device_of(mount: *const darwin.Statfs, part: Part) []const u8 {
     const prefix = "/dev/disk";
     const from = text_of(&mount.mounted_from);
     if (!std.mem.startsWith(u8, from, prefix)) return "";
-    const end = std.mem.findScalarPos(u8, from, prefix.len, 's') orelse from.len;
-    return from["/dev/".len..end];
+    const container_end = std.mem.findScalarPos(u8, from, prefix.len, 's') orelse from.len;
+    const volume_end = std.mem.findScalarPos(u8, from, container_end + 1, 's') orelse from.len;
+    return from["/dev/".len..if (part == .container) container_end else volume_end];
 }
 
 fn role_of(path: []const u8, name: []const u8) Volume.Role {

@@ -463,13 +463,16 @@ pub const View = struct {
         const nodes = browser.tree().nodes;
         const node = browser.selected_node;
         const folder = if (node != none) nodes[node].parent else browser.folder;
-        const row = &browser.rows[browser.selected_row];
+        const bytes = if (node != none)
+            nodes[node].total_bytes
+        else
+            browser.row_item(&browser.rows[browser.selected_row]).?.bytes;
         view.deletion.clear();
         view.deletion.add(.{
             .volume = browser.selected.?.volume,
             .id = browser.selected.?.id,
             .folder_id = nodes[folder].id,
-            .bytes = if (node != none) nodes[node].total_bytes else browser.row_item(row).?.bytes,
+            .bytes = bytes,
         }, path) catch return false;
         return true;
     }

@@ -389,7 +389,6 @@ pub const Deletion = struct {
         const target = &item.target;
         const folder = tree.find(target.volume, target.folder_id) orelse return;
         const name = item.path[std.mem.findScalarLast(u8, item.path, '/').? + 1 ..];
-        const bytes: i64 = @intCast(target.bytes);
         const node = tree.find_in(folder, target.id, name);
         const trash = switch (fate) {
             .gone => null,
@@ -401,8 +400,8 @@ pub const Deletion = struct {
                 tree.move(index, into, called) catch tree.remove(index);
             } else tree.remove(index);
         } else {
-            tree.count_small(folder, -bytes, -1);
-            if (trash) |into| tree.count_small(into, bytes, 1);
+            tree.remove_small(folder, target.bytes);
+            if (trash) |into| tree.add_small(into, target.bytes);
         }
         scan.generation += 1;
     }
