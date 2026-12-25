@@ -159,7 +159,7 @@ pub const Tree = struct {
         assert(tree.nodes_count == 0);
         const volumes = disk.volumes[0..disk.volumes_count];
         assert(volumes[0].role == .data);
-        _ = try tree.add_node(.disk, disk.name.slice());
+        _ = try tree.add_root(disk.name.slice());
         var support: u32 = none;
         for (volumes, 0..) |*volume, number| {
             const map = &tree.folders[number];
@@ -180,6 +180,12 @@ pub const Tree = struct {
             map.putAssumeCapacity(volume_root_id, index);
         }
         assert(tree.nodes_count > 0);
+    }
+
+    /// The disk itself, in an empty tree.
+    pub fn add_root(tree: *Tree, called: []const u8) Error!u32 {
+        assert(tree.nodes_count == 0);
+        return tree.add_node(.disk, called);
     }
 
     fn add_node(tree: *Tree, kind: Node.Kind, called: []const u8) Error!u32 {
@@ -329,6 +335,23 @@ pub const Tree = struct {
             node.newest_s = @max(node.newest_s, delta.newest_s);
             at = node.parent;
         }
+    }
+
+    /// Counts in a node what no node in it stands for.
+    pub fn count_in(
+        tree: *Tree,
+        index: u32,
+        bytes: u64,
+        cloud_bytes: u64,
+        items_count: u32,
+        newest_s: u32,
+    ) void {
+        tree.add(index, &.{
+            .bytes = @intCast(bytes),
+            .cloud_bytes = @intCast(cloud_bytes),
+            .items = items_count,
+            .newest_s = newest_s,
+        });
     }
 
     /// Gives a node bytes that no file below it accounts for.

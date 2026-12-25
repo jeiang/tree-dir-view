@@ -10,6 +10,9 @@ pub const names_bytes_max = 1 << 28;
 /// while it was being scanned.
 pub const depth_max = 2048;
 
+/// More than any folder is short of.
+pub const entries_missing_max = 1 << 30;
+
 /// What is shown one by one. Smaller files and folders are counted in the
 /// folder that holds them, and listed when that folder is opened.
 pub const detail_bytes_min = 1 << 20;

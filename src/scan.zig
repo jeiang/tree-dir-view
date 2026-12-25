@@ -51,6 +51,12 @@ pub const Scan = struct {
     /// When the reading of what is shown began.
     started_s: i64 = 0,
     growing_started_s: i64 = 0,
+    /// How far a scan is that another process makes, while one does.
+    elsewhere: ?f32 = null,
+    /// The tree shown was made as an administrator.
+    as_root: bool = false,
+    /// What went wrong with the last scan, for the user.
+    trouble: []const u8 = "",
     /// Folders asked for their clones, of how many.
     recounted: std.atomic.Value(u32) = .init(0),
     recounts_count: u32 = 0,
@@ -82,6 +88,7 @@ pub const Scan = struct {
 
     /// The part of the reading that is done.
     pub fn progress(scan: *const Scan) f32 {
+        if (scan.elsewhere) |done| return done;
         var items_count: u64 = 1;
         const disk = &scan.growing_disk;
         for (disk.volumes[0..disk.volumes_count]) |*volume| {
@@ -233,9 +240,23 @@ pub const Scan = struct {
         defer scan.lock.unlock();
         scan.growing.deinit();
         scan.growing_ready = false;
+        scan.as_root = false;
+        scan.replace_tree(&scan.growing_disk, details);
+    }
+
+    /// Shows a tree that another process made as root.
+    pub fn show(scan: *Scan, disk: *const Disk, tree: Tree) void {
+        scan.lock.lock();
+        defer scan.lock.unlock();
+        scan.failures = @splat(false);
+        scan.as_root = true;
+        scan.replace_tree(disk, tree);
+    }
+
+    fn replace_tree(scan: *Scan, disk: *const Disk, tree: Tree) void {
         if (scan.found) scan.tree.deinit();
-        scan.disk = scan.growing_disk;
-        scan.tree = details;
+        scan.disk = disk.*;
+        scan.tree = tree;
         scan.found = true;
         scan.started_s = scan.growing_started_s;
         scan.generation += 1;

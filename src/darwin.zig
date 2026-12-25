@@ -1,6 +1,6 @@
 //! The macOS calls that Zig's std does not declare, from <sys/attr.h>,
 //! <sys/mount.h>, <sys/stat.h>, <sys/resource.h>, <sys/snapshot.h>,
-//! <removefile.h> and <libproc.h>.
+//! <removefile.h>, <libproc.h>, <stdio.h> and <Security/Authorization.h>.
 const std = @import("std");
 const assert = std.debug.assert;
 
@@ -215,6 +215,47 @@ pub extern "c" fn chflags(path: [*:0]const u8, flags: u32) c_int;
 pub extern "c" fn proc_listallpids(buffer: [*]c_int, buffer_size: c_int) c_int;
 /// The length of the name, 0 when it is not told.
 pub extern "c" fn proc_name(pid: c_int, buffer: [*]u8, buffer_size: u32) c_int;
+
+/// <Security/Authorization.h>
+pub const AuthorizationItem = extern struct {
+    name: [*:0]const u8,
+    value_size: usize,
+    value: *const anyopaque,
+    flags: u32 = 0,
+};
+pub const AuthorizationItems = extern struct { count: u32, items: *const AuthorizationItem };
+pub const authorization_interaction = 1 << 0;
+pub const authorization_extend_rights = 1 << 1;
+pub const authorization_destroy_rights = 1 << 3;
+pub const authorization_pre_authorize = 1 << 4;
+pub const authorization_canceled = -60006;
+
+pub extern "c" fn AuthorizationCreate(
+    rights: ?*const AuthorizationItems,
+    environment: ?*const AuthorizationItems,
+    flags: u32,
+    authorization: *?*anyopaque,
+) i32;
+pub extern "c" fn AuthorizationCopyRights(
+    authorization: *anyopaque,
+    rights: *const AuthorizationItems,
+    environment: *const AuthorizationItems,
+    flags: u32,
+    granted: ?*?*AuthorizationItems,
+) i32;
+pub extern "c" fn AuthorizationExecuteWithPrivileges(
+    authorization: *anyopaque,
+    path: [*:0]const u8,
+    options: u32,
+    arguments: [*:null]const ?[*:0]const u8,
+    pipe: *?*CFile,
+) i32;
+pub extern "c" fn AuthorizationFree(authorization: *anyopaque, flags: u32) i32;
+
+/// <stdio.h>
+pub const CFile = opaque {};
+pub extern "c" fn fclose(file: *CFile) c_int;
+pub extern "c" fn fileno(file: *CFile) c_int;
 
 pub fn errno() std.c.E {
     return @fromBackingInt(@intCast(std.c._errno().*));

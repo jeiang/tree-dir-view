@@ -4,6 +4,7 @@ const std = @import("std");
 const nanoui = @import("nanoui");
 const ui = nanoui.ui;
 const kit = nanoui.kit;
+const admin = @import("admin.zig");
 const Browser = @import("browser.zig").Browser;
 const clean = @import("clean.zig");
 const clean_rules = @import("clean_rules.zig");
@@ -44,6 +45,10 @@ pub const Action = union(enum) {
     show_in_finder,
     copy_path,
     scan,
+    scan_as_root,
+    open_access_settings,
+    /// The first scan, with or without Full Disk Access.
+    first_scan,
     /// Asks whether to delete the selected thing.
     ask_delete,
     remove_download,
@@ -69,6 +74,8 @@ pub const View = struct {
     deletion: *Deletion,
     cleaner: *Cleaner,
     page: Page = .map,
+    /// The user is asked for Full Disk Access, and the scan waits.
+    needs_access: bool,
     /// Groups of suggestions of which only the title shows.
     folded: std.EnumSet(Group) = .empty,
     /// The command last copied.
@@ -88,6 +95,12 @@ pub const View = struct {
         if (scan.running()) c.frameIn(constants.refresh_s);
         const page = ui.div(c).column().sizeFull().bg(c.theme.background);
         defer page.end();
+        defer if (view.action) |action| {
+            view.action = null;
+            view.perform(action);
+            c.changed = true;
+        };
+        if (view.needs_access) return view.welcome(c);
         if (scan.visible() == null) return view.nothing(c);
         view.browser.refresh(c.time);
         if (view.deletion.state != .working) view.cleaner.refresh();
@@ -99,10 +112,36 @@ pub const View = struct {
         }
         if (view.deletion.open and !view.deletion.measured) c.frameIn(constants.refresh_s);
         view_delete.build(view, c);
-        const action = view.action orelse return;
-        view.action = null;
-        view.perform(action);
-        c.changed = true;
+    }
+
+    /// Without the access macOS would hide parts of the disk, and ask about its
+    /// folders one after the other.
+    fn welcome(view: *View, c: *ui.Context) void {
+        if (mac.has_full_disk_access()) {
+            view.action = .first_scan;
+            return;
+        }
+        c.frameIn(1);
+        const middle = ui.div(c).sizeFull().center();
+        defer middle.end();
+        const box = ui.div(c).column().w(440).gap(14).itemsCenter();
+        defer box.end();
+        ui.icon(c, "internaldrive", .{ .size = 48, .color = c.theme.accent });
+        ui.text(c, "size-view needs to see the whole disk", .{ .size = 20, .weight = .bold });
+        const words = "macOS hides parts of it from apps until you allow them Full Disk Access. " ++
+            "Turn on size-view there. The scan starts by itself, or once macOS has reopened " ++
+            "size-view.";
+        ui.text(c, words, .{
+            .size = 13,
+            .color = c.theme.muted,
+            .wrap = true,
+            .text_align = .center,
+        });
+        const buttons = ui.div(c).row().gap(10).pt(8);
+        defer buttons.end();
+        if (kit.button(c, "Scan Without It", .{}).clicked) view.action = .first_scan;
+        const open = kit.button(c, "Open System Settings", .{ .variant = .primary });
+        if (open.clicked) view.action = .open_access_settings;
     }
 
     fn map_page(view: *View, c: *ui.Context) void {
@@ -175,12 +214,26 @@ pub const View = struct {
             defer track.end();
             ui.div(c).size(90 * done, 4).rounded(2).bg(c.theme.accent).end();
         } else {
+            view.trouble(c);
             const again = kit.iconButton(c, "arrow.clockwise", .{
                 .variant = .ghost,
                 .size = .sm,
                 .tooltip = "Scan again",
             });
             if (again.clicked) view.action = .scan;
+        }
+    }
+
+    /// What the last scan could not do.
+    fn trouble(view: *const View, c: *ui.Context) void {
+        const scan = view.scan;
+        const style: ui.TextStyle = .{ .size = 12, .color = c.theme.danger };
+        if (scan.phase == .failed) return ui.text(c, "The scan did not work", style);
+        if (scan.trouble.len > 0) return ui.text(c, scan.trouble, style);
+        for (scan.failures, 0..) |failed, number| {
+            if (!failed) continue;
+            const name = scan.disk.volumes[number].name.slice();
+            return ui.textf(c, style, "{s} could not be read to the end", .{name});
         }
     }
 
@@ -254,13 +307,9 @@ pub const View = struct {
         {
             const box = ui.div(c).grow();
             defer box.end();
-            const hidden = node != none and browser.is_hidden(node);
+            if (node != none and browser.is_hidden(node)) return view.hidden(c, quiet);
             const place = browser.selected_path(&path_buffer);
-            ui.text(c, if (hidden)
-                "What only an administrator can read, and the file system's own records"
-            else
-                place orelse browser.tree().name(node), quiet);
-            if (hidden) return;
+            ui.text(c, place orelse browser.tree().name(node), quiet);
         }
         ui.text(c, view.about_selected(c), quiet);
         const show = kit.button(c, "Show in Finder", .{ .size = .sm });
@@ -273,6 +322,24 @@ pub const View = struct {
             .tooltip = if (busy) "Once the scan is done" else "",
         });
         if (remove.clicked) view.action = .ask_delete;
+    }
+
+    /// What cannot be read, and the way to read more of it.
+    fn hidden(view: *View, c: *ui.Context, style: ui.TextStyle) void {
+        const row = ui.div(c).row().wFull().itemsCenter().gap(10);
+        defer row.end();
+        const as_root = view.scan.as_root;
+        ui.text(c, if (as_root)
+            "The file system's own records, and what macOS shows nobody"
+        else
+            "What only an administrator can read, and the file system's own records", style);
+        if (as_root) return;
+        ui.spacer(c);
+        const scan = kit.button(c, "Scan as Administrator…", .{
+            .size = .sm,
+            .disabled = view.scan.running() or view.deletion.state == .working,
+        });
+        if (scan.clicked) view.action = .scan_as_root;
     }
 
     /// How the last deletion went.
@@ -368,6 +435,14 @@ pub const View = struct {
                 nanoui.clipboard.writeText(path);
             },
             .scan => if (view.deletion.state != .working) start_scan(view.scan),
+            .scan_as_root => if (view.deletion.state != .working) {
+                start_admin_scan(view.scan, view.deletion.io);
+            },
+            .open_access_settings => mac.open_access_settings(),
+            .first_scan => {
+                view.needs_access = false;
+                start_scan(view.scan);
+            },
             .ask_delete => if (view.pick_selected()) view.deletion.ask(),
             .remove_download => if (view.pick_selected()) {
                 view.deletion.state = .asking;
@@ -482,11 +557,41 @@ pub const View = struct {
 pub fn start_scan(scan: *Scan) void {
     if (scan.running()) return;
     scan.phase = .sweeping;
+    scan.trouble = "";
     const thread = std.Thread.spawn(.{}, scan_disk, .{scan}) catch {
         scan.phase = .failed;
         return;
     };
     thread.detach();
+}
+
+/// The same as root, in another process. Until it is done the last tree shows.
+fn start_admin_scan(scan: *Scan, io: std.Io) void {
+    if (scan.running()) return;
+    scan.trouble = "";
+    const thread = std.Thread.spawn(.{}, scan_as_root, .{ scan, io }) catch {
+        scan.trouble = "The administrator scan did not work";
+        return;
+    };
+    thread.detach();
+    scan.phase = .sweeping;
+    scan.elsewhere = 0;
+    scan.growing_started_s = darwin.time(null);
+}
+
+fn scan_as_root(scan: *Scan, io: std.Io) void {
+    const activity = mac.Activity.begin("Reading the disk");
+    defer activity.end();
+    const trouble = if (admin.run(scan, io)) "" else |err| switch (err) {
+        error.Canceled => "",
+        error.Refused => "macOS did not allow the administrator scan",
+        error.Failed => "The administrator scan did not work",
+    };
+    scan.lock.lock();
+    defer scan.lock.unlock();
+    scan.elsewhere = null;
+    scan.phase = if (scan.found) .done else .failed;
+    scan.trouble = trouble;
 }
 
 fn scan_disk(scan: *Scan) void {

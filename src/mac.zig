@@ -5,6 +5,32 @@ const objc = nanoui.objc;
 const darwin = @import("darwin.zig");
 const PathBuffer = @import("tree.zig").PathBuffer;
 
+/// Whether macOS lets size-view read all that the user can. Without that it hides
+/// parts of the disk, and asks about others one by one.
+pub fn has_full_disk_access() bool {
+    // Anyone may read it who has the access, and trying does not ask the user.
+    const path = "/Library/Application Support/com.apple.TCC/TCC.db";
+    const fd = std.c.open(path, .{ .CLOEXEC = true });
+    if (fd < 0) return darwin.errno() != .PERM;
+    _ = std.c.close(fd);
+    return true;
+}
+
+pub fn open_access_settings() void {
+    const pane = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles";
+    _ = nanoui.shell.openUrl(pane);
+}
+
+/// Where this program is.
+pub fn own_path(buffer: *PathBuffer) ?[:0]const u8 {
+    const pool = objc.Pool.push();
+    defer pool.pop();
+    const bundle = objc.msg(objc.Object, objc.class("NSBundle"), "mainBundle", .{});
+    const path = objc.fromNSString(objc.msg(?objc.Object, bundle, "executablePath", .{}));
+    if (path.len == 0) return null;
+    return std.mem.printSentinel(buffer, "{s}", .{path}, 0) catch null;
+}
+
 /// What macOS would free by itself if an app needed the space.
 pub fn purgeable_bytes() u64 {
     const pool = objc.Pool.push();

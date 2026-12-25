@@ -1,9 +1,11 @@
 //! size-view: see what fills this Mac, and clean it.
 const std = @import("std");
 const nanoui = @import("nanoui");
+const admin = @import("admin.zig");
 const Browser = @import("browser.zig").Browser;
 const Cleaner = @import("clean.zig").Cleaner;
 const Deletion = @import("delete.zig").Deletion;
+const mac = @import("mac.zig");
 const Scan = @import("scan.zig").Scan;
 const view_module = @import("view.zig");
 const View = view_module.View;
@@ -18,16 +20,23 @@ var view: View = .{
     .browser = &browser,
     .deletion = &deletion,
     .cleaner = &cleaner,
+    .needs_access = false,
 };
 var window: std.atomic.Value(?*nanoui.Window) = .init(null);
 
 pub fn main(init: std.process.Init) !void {
+    var arguments = init.minimal.args.iterate();
+    _ = arguments.next();
+    if (arguments.next()) |first| {
+        if (std.mem.eql(u8, first, admin.argument)) return admin.serve(&scan, init.io);
+    }
     const app = try nanoui.App.create(init, .{ .name = "size-view" });
     defer app.destroy();
     try browser.init(&scan, redraw);
     try deletion.init(&scan, init.io);
     try cleaner.init(&scan, redraw);
-    view_module.start_scan(&scan);
+    view.needs_access = !mac.has_full_disk_access();
+    if (!view.needs_access) view_module.start_scan(&scan);
     const main_window = try app.newWindow(.{
         .title = "size-view",
         .width = 1180,
@@ -50,6 +59,7 @@ fn redraw() void {
 }
 
 test {
+    _ = @import("admin.zig");
     _ = @import("clean.zig");
     _ = @import("entry.zig");
     _ = @import("guard.zig");
