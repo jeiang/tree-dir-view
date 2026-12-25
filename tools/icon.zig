@@ -1,4 +1,4 @@
-//! `zig build icon`: size-view's icon, a small treemap on the cream tile of
+//! `zig build icon`: tree-dir-view's icon, a small treemap on the cream tile of
 //! nanoview's, mac-toolkit's and nanolight's icons, on Apple's macOS icon grid
 //! (an 824-pixel tile in 1024) with a soft shadow under the tile.
 //!
@@ -55,7 +55,7 @@ extern "c" fn erfc(x: f64) f64;
 
 const icon_path = "macos/icon.png";
 const icns_path = "macos/AppIcon.icns";
-const iconset = "/tmp/size-view-icon/AppIcon.iconset";
+const iconset = "/tmp/tree-dir-view-icon/AppIcon.iconset";
 /// The iconset's sizes, each also at twice the size (`@2x`).
 const iconset_sides = [_]u32{ 16, 32, 128, 256, 512 };
 const path_bytes_max = 128;

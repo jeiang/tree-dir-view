@@ -57,7 +57,7 @@ fn rows(view: *View, c: *ui.Context) void {
     const contents = &browser.contents;
     if (contents.failure) |failure| {
         note(c, switch (failure) {
-            error.Denied => "macOS does not let size-view read this folder.",
+            error.Denied => "macOS does not let tree-dir-view read this folder.",
             error.Gone => "This folder is no longer there.",
             error.OnlyInCloud => "This folder is only in the cloud.",
             error.Unreadable => "This folder could not be read.",

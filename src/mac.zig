@@ -5,7 +5,7 @@ const objc = nanoui.objc;
 const darwin = @import("darwin.zig");
 const PathBuffer = @import("tree.zig").PathBuffer;
 
-/// Whether macOS lets size-view read all that the user can. Without that it hides
+/// Whether macOS lets tree-dir-view read all that the user can. Without that it hides
 /// parts of the disk, and asks about others one by one.
 pub fn has_full_disk_access() bool {
     // Anyone may read it who has the access, and trying does not ask the user.

@@ -1,4 +1,4 @@
-//! size-view: see what fills this Mac, and clean it.
+//! tree-dir-view: see what fills this Mac, and clean it.
 const std = @import("std");
 const nanoui = @import("nanoui");
 const admin = @import("admin.zig");
@@ -30,7 +30,7 @@ pub fn main(init: std.process.Init) !void {
     if (arguments.next()) |first| {
         if (std.mem.eql(u8, first, admin.argument)) return admin.serve(&scan, init.io);
     }
-    const app = try nanoui.App.create(init, .{ .name = "size-view" });
+    const app = try nanoui.App.create(init, .{ .name = "tree-dir-view" });
     defer app.destroy();
     try browser.init(&scan, redraw);
     try deletion.init(&scan, init.io);
@@ -38,7 +38,7 @@ pub fn main(init: std.process.Init) !void {
     view.needs_access = !mac.has_full_disk_access();
     if (!view.needs_access) view_module.start_scan(&scan);
     const main_window = try app.newWindow(.{
-        .title = "size-view",
+        .title = "tree-dir-view",
         .width = 1180,
         .height = 760,
         .min_width = 820,

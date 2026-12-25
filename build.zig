@@ -1,13 +1,13 @@
-//! size-view: see what fills this Mac and clean it, drawn by nanoui.
+//! tree-dir-view: see what fills this Mac and clean it, drawn by nanoui.
 //!
 //!   zig build run    build and open it
-//!   zig build app    zig-out/size-view.app, for /Applications
+//!   zig build app    zig-out/tree-dir-view.app, for /Applications
 //!   zig build test   the accounting, the delete checks and the parsers
 //!   zig build lint   zig fmt's check and TigerStyle's mechanical rules
 //!   zig build icon   redraws macos/icon.png and macos/AppIcon.icns
 const std = @import("std");
 
-/// The notices of the code that ships in the program: size-view's own, then
+/// The notices of the code that ships in the program: tree-dir-view's own, then
 /// nanoui's and those of the code nanoui takes from others (nanoui's
 /// THIRD_PARTY_NOTICES.md says which).
 const nanoui_notices = [_][]const u8{
@@ -34,12 +34,12 @@ pub fn build(b: *std.Build) void {
     });
     add_frameworks(b, module, target);
 
-    const exe = b.addExecutable(.{ .name = "size-view", .root_module = module });
+    const exe = b.addExecutable(.{ .name = "tree-dir-view", .root_module = module });
     b.installArtifact(exe);
 
     const run = b.addRunArtifact(exe);
     run.addPassthruArgs();
-    b.step("run", "Run size-view").dependOn(&run.step);
+    b.step("run", "Run tree-dir-view").dependOn(&run.step);
 
     const tests = b.addTest(.{ .root_module = module });
     b.step("test", "Run unit tests").dependOn(&b.addRunArtifact(tests).step);
@@ -59,12 +59,12 @@ fn add_frameworks(b: *std.Build, module: *std.Build.Module, target: std.Build.Re
     module.addLibraryPath(b.graph.cwdRelativePath(b.pathJoin(&.{ sdk, "usr/lib" })));
 }
 
-/// zig-out/size-view.app. macOS ties Full Disk Access to the signature:
+/// zig-out/tree-dir-view.app. macOS ties Full Disk Access to the signature:
 /// with `-Dsign=IDENTITY` a rebuilt app keeps the access it was given, and
 /// with the linker's ad hoc signature every build has to be given it again.
 fn add_app_step(b: *std.Build, exe: *std.Build.Step.Compile, nanoui: *std.Build.Dependency) void {
     const identity = b.option([]const u8, "sign", "Sign the app with this codesigning identity");
-    const contents = "size-view.app/Contents";
+    const contents = "tree-dir-view.app/Contents";
     const bundle_exe = b.addInstallArtifact(exe, .{
         .dest_dir = .{ .override = .{ .custom = contents ++ "/MacOS" } },
     });
@@ -73,7 +73,7 @@ fn add_app_step(b: *std.Build, exe: *std.Build.Step.Compile, nanoui: *std.Build.
         .{ b.path("macos/AppIcon.icns"), contents ++ "/Resources/AppIcon.icns" },
         .{ b.path("LICENSE"), contents ++ "/Resources/licenses/LICENSE" },
     };
-    const app = b.step("app", "Build zig-out/size-view.app");
+    const app = b.step("app", "Build zig-out/tree-dir-view.app");
     const bundle = if (identity) |name| sign_bundle(b, name) else app;
     bundle.dependOn(&bundle_exe.step);
     for (files) |file| bundle.dependOn(&b.addInstallFile(file[0], file[1]).step);
@@ -90,8 +90,8 @@ fn sign_bundle(b: *std.Build, identity: []const u8) *std.Build.Step {
     sign.addArgs(&.{ "--sign", identity });
     // Or any program could load its code into this one and use its access.
     sign.addArgs(&.{ "--options", "runtime", "--entitlements" });
-    sign.addFileArg(b.path("macos/size-view.entitlements"));
-    sign.addDirectoryArg(b.graph.path(.install_prefix, "size-view.app"));
+    sign.addFileArg(b.path("macos/tree-dir-view.entitlements"));
+    sign.addDirectoryArg(b.graph.path(.install_prefix, "tree-dir-view.app"));
     // It changes the installed bundle, which the cache cannot see.
     sign.has_side_effects = true;
     return &sign.step;

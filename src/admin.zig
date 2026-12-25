@@ -1,4 +1,4 @@
-//! The administrator scan. A second size-view, started as root behind macOS's own
+//! The administrator scan. A second tree-dir-view, started as root behind macOS's own
 //! password dialog, reads the disk and writes what it found to the first one. It
 //! deletes nothing, and opens nothing to write to.
 const std = @import("std");
@@ -15,9 +15,9 @@ const Node = tree_module.Node;
 const Tree = tree_module.Tree;
 
 /// What the second one is started with.
-pub const argument = "--read-disk-for-size-view";
+pub const argument = "--read-disk-for-tree-dir-view";
 
-const greeting = "size-view disk 1";
+const greeting = "tree-dir-view disk 1";
 /// Holds the longest name that can be announced.
 const buffer_bytes = 1 << 16;
 /// Far more than any disk holds, and little enough to add up.
@@ -135,8 +135,8 @@ fn start_as_root() Error!*darwin.CFile {
         .value_size = path.len,
         .value = path.ptr,
     };
-    const words = "size-view reads the parts of the disk that only an administrator can see. " ++
-        "It changes nothing.";
+    const words = "tree-dir-view reads the parts of the disk that only an administrator can " ++
+        "see. It changes nothing.";
     const prompt: darwin.AuthorizationItem = .{
         .name = "prompt",
         .value_size = words.len,

@@ -55,7 +55,7 @@ pub const Group = enum {
             },
             .other_caches => .{
                 .title = "Other caches",
-                .about = "Programs that size-view does not know keep these in ~/.cache.",
+                .about = "Programs that tree-dir-view does not know keep these in ~/.cache.",
             },
         };
     }

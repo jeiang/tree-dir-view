@@ -1,6 +1,6 @@
-# size-view agent guide
+# tree-dir-view agent guide
 
-size-view is a macOS app in Zig 0.17.1 that shows what fills the startup disk, suggests what
+tree-dir-view is a macOS app in Zig 0.17.1 that shows what fills the startup disk, suggests what
 could go, and deletes what the user picks. Its window is drawn by
 [nanoui](https://github.com/justrach/nanoui), pinned in `build.zig.zon` and the only dependency.
 
@@ -19,8 +19,8 @@ itself for the same reason.
 | Unit tests | `zig build test --summary all` |
 | Format and TigerStyle check | `zig build lint` |
 | Run | `zig build run` |
-| macOS bundle | `zig build app -Doptimize=ReleaseSafe -Dsign=IDENTITY` (gives `zig-out/size-view.app`) |
-| Picture of the window, without showing it | `zig-out/bin/size-view --nanoui-snapshot=out.png --nanoui-script="live:45"` |
+| macOS bundle | `zig build app -Doptimize=ReleaseSafe -Dsign=IDENTITY` (gives `zig-out/tree-dir-view.app`) |
+| Picture of the window, without showing it | `zig-out/bin/tree-dir-view --nanoui-snapshot=out.png --nanoui-script="live:45"` |
 | The same in dark mode | add `--nanoui-dark` |
 
 A script's steps are separated by `;`. `live:SECONDS` runs the real event loop, which a scan
@@ -69,7 +69,7 @@ No folder may take less than what is in it: change totals only through `Tree`'s 
   volume and ID at the same path, no symlink on the way, and nothing that must stay.
 - `remove.zig` deletes with `removefileat`, which follows no symlink. `mac.move_to_trash` is the
   default.
-- size-view never deletes as root. What the user may not delete goes to Finder.
+- tree-dir-view never deletes as root. What the user may not delete goes to Finder.
 - Describe a file by its attributes. Opening one, or listing a folder that is only in the cloud,
   downloads it unless the thread called `darwin.never_download`.
 - To suggest something new, add it to `clean_rules.zig`. Only what rebuilds itself belongs in a
@@ -84,7 +84,7 @@ writes to its output. `read_node` checks everything it sends.
 
 ## Code rules
 
-[docs/TIGER_STYLE.md](docs/TIGER_STYLE.md) is the style guide. Read its section "How size-view
+[docs/TIGER_STYLE.md](docs/TIGER_STYLE.md) is the style guide. Read its section "How tree-dir-view
 applies TigerStyle" first; an adapted rule applies in its adapted form. `zig build lint` checks
 the 70-line functions and the 100-column lines.
 

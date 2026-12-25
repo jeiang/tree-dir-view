@@ -127,10 +127,10 @@ pub const View = struct {
         const box = ui.div(c).column().w(440).gap(14).itemsCenter();
         defer box.end();
         ui.icon(c, "internaldrive", .{ .size = 48, .color = c.theme.accent });
-        ui.text(c, "size-view needs to see the whole disk", .{ .size = 20, .weight = .bold });
+        ui.text(c, "tree-dir-view needs to see the whole disk", .{ .size = 20, .weight = .bold });
         const words = "macOS hides parts of it from apps until you allow them Full Disk Access. " ++
-            "Turn on size-view there. The scan starts by itself, or once macOS has reopened " ++
-            "size-view.";
+            "Turn on tree-dir-view there. The scan starts by itself, or once macOS has reopened " ++
+            "tree-dir-view.";
         ui.text(c, words, .{
             .size = 13,
             .color = c.theme.muted,
@@ -162,7 +162,7 @@ pub const View = struct {
         kit.empty(c, .{
             .icon = "internaldrive",
             .title = "The disk could not be read",
-            .description = "Quit size-view and open it again.",
+            .description = "Quit tree-dir-view and open it again.",
         });
     }
 

@@ -1,12 +1,12 @@
 # TigerStyle
 
-> size-view's Zig style guide. From "The Essence Of Style" on, the text is copied unchanged from
+> tree-dir-view's Zig style guide. From "The Essence Of Style" on, the text is copied unchanged from
 > TigerBeetle's
 > [docs/TIGER_STYLE.md](https://github.com/tigerbeetle/tigerbeetle/blob/ba8d4b347cbb29057fd52243d2909b7a830f9336/docs/TIGER_STYLE.md)
 > (commit `ba8d4b3`). That text is under the Apache License 2.0 in
-> [TIGER_STYLE.LICENSE](TIGER_STYLE.LICENSE), not size-view's MIT license.
+> [TIGER_STYLE.LICENSE](TIGER_STYLE.LICENSE), not tree-dir-view's MIT license.
 
-## How size-view applies TigerStyle
+## How tree-dir-view applies TigerStyle
 
 Every rule below applies as written, except where this section changes it. `zig build lint`
 checks what a machine can: `zig fmt`, the 100-column limit, the 70-line function limit, and a

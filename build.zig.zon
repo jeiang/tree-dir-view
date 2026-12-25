@@ -1,7 +1,7 @@
 .{
-    .name = .size_view,
+    .name = .tree_dir_view,
     .version = "0.1.0",
-    .fingerprint = 0x95586d2a62b7f6b7,
+    .fingerprint = 0x6f711327d64f919b,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
         .nanoui = .{

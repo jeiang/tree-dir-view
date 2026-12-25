@@ -109,7 +109,8 @@ fn explain(problem: Problem) []const u8 {
         error.Stopped => "Stopped",
         error.Failed => "macOS could not delete it",
         error.NotByFinder => "Finder did not delete it",
-        error.FinderDenied => "size-view may not ask Finder: see Privacy & Security, Automation",
+        error.FinderDenied => "tree-dir-view may not ask Finder: " ++
+            "see Privacy & Security, Automation",
         error.NotUploaded => "iCloud has no copy of it yet",
     };
 }

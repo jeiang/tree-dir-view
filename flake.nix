@@ -1,5 +1,5 @@
 {
-  description = "size-view: see what fills this Mac and clean it, in Zig on nanoui";
+  description = "tree-dir-view: see what fills this Mac and clean it, in Zig on nanoui";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 

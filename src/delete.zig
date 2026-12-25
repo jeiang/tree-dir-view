@@ -23,7 +23,7 @@ const Tree = tree_module.Tree;
 /// Why something is still there.
 pub const Problem = guard_module.Refusal || remove_module.Error || error{
     NotByFinder,
-    /// The user did not let size-view ask Finder.
+    /// The user did not let tree-dir-view ask Finder.
     FinderDenied,
     NotUploaded,
 };

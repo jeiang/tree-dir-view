@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleName</key>
-	<string>size-view</string>
+	<string>tree-dir-view</string>
 	<key>CFBundleExecutable</key>
-	<string>size-view</string>
+	<string>tree-dir-view</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.aidanp.sizeview</string>
+	<string>com.aidanp.treedirview</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundlePackageType</key>
